@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# nt-vpn — NTNU network via sshuttle instead of Cisco AnyConnect.
+#
+# Routes NTNU's address space (129.241.0.0/16, 10.0.0.0/8) and DNS through
+# login.ansatt.ntnu.no. Prefers the uv-installed git-master sshuttle, which
+# contains the fix for the --dns crash:
+#   OSError: [Errno 101] Network is unreachable  (in dns_done -> send_udp)
+#
+# Usage:
+#   nt-vpn            # start (Ctrl+C to stop)
+#   nt-vpn --daemon   # start in background
+#   nt-vpn --stop     # stop a running tunnel
+#   nt-vpn --help
+#
+# Environment:
+#   NTNU_LOGIN    user@login host (default: <you>@login.ansatt.ntnu.no)
+#   NTNU_DNS      NTNU resolver (default: 129.241.0.200; .201 is the backup)
+#   SSHUTTLE_BIN  sshuttle executable to use
+set -euo pipefail
+
+ROUTES=(129.241.0.0/16 10.0.0.0/8)
+DNS=${NTNU_DNS:-129.241.0.200}
+LOGIN=${NTNU_LOGIN:-${USER:-$(id -un)}@login.ansatt.ntnu.no}
+
+usage() {
+    sed -n '3,17p' "$0" | sed 's/^# \{0,1\}//'
+}
+
+case ${1:-} in
+    -h | --help)
+        usage
+        exit 0
+        ;;
+    --stop)
+        sudo pkill -f "sshuttle.*${ROUTES[0]}" || true
+        exit 0
+        ;;
+esac
+
+# Prefer the uv-installed git-master build (has the --dns fix); fall back to
+# whatever sshuttle is on PATH.
+if [[ -n ${SSHUTTLE_BIN:-} ]]; then
+    SSHUTTLE=$SSHUTTLE_BIN
+elif [[ -x $HOME/.local/bin/sshuttle ]]; then
+    SSHUTTLE=$HOME/.local/bin/sshuttle
+else
+    SSHUTTLE=$(command -v sshuttle || true)
+fi
+
+if [[ -z $SSHUTTLE || ! -x $SSHUTTLE ]]; then
+    cat >&2 <<'EOF'
+error: sshuttle not found.
+
+Install the git-master build (recommended; contains the --dns crash fix):
+  uv tool install --force git+https://github.com/sshuttle/sshuttle
+
+Or use your distro package (older; do not combine with --dns):
+  sudo apt install sshuttle     # Debian/Ubuntu
+  sudo dnf install sshuttle     # Fedora
+EOF
+    exit 1
+fi
+
+echo "Routing NTNU (${ROUTES[*]}) and DNS via $LOGIN using $SSHUTTLE" >&2
+exec sudo "$SSHUTTLE" --dns --to-ns "$DNS" -r "$LOGIN" "${ROUTES[@]}" "$@"
