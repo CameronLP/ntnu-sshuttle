@@ -63,6 +63,7 @@ def find_cli():
 
 
 def tunnel_running():
+    """Fallback status check by process list (used when the CLI is missing)."""
     try:
         out = subprocess.run(
             ["pgrep", "-f", TUNNEL_PATTERN],
@@ -142,13 +143,36 @@ class Window(Adw.ApplicationWindow):
         GLib.timeout_add_seconds(2, self.refresh_status)
 
     # --- helpers ------------------------------------------------------------
+    def tunnel_state(self):
+        """(up, detail) from the CLI's --status (exit 0 = up).
+
+        Uses the PID file written by --daemon, so it is exact; falls back to
+        the process list when the CLI cannot be run.
+        """
+        if self.cli:
+            try:
+                proc = subprocess.run(
+                    [self.cli, "--status"],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                detail = (proc.stdout or proc.stderr or "").strip()
+                return proc.returncode == 0, detail
+            except OSError:
+                pass
+        return tunnel_running(), ""
+
     def refresh_status(self, *_):
-        running = tunnel_running()
+        running, detail = self.tunnel_state()
         self.status.set_title("Connected" if running else "Not connected")
         self.status.set_description(
-            "NTNU traffic is routed through the login host."
-            if running
-            else "Campus-only NTNU services are unreachable."
+            detail
+            or (
+                "NTNU traffic is routed through the login host."
+                if running
+                else "Campus-only NTNU services are unreachable."
+            )
         )
         self.connect_btn.set_sensitive(not running and self.cli is not None)
         self.disconnect_btn.set_sensitive(running)
@@ -187,7 +211,7 @@ class Window(Adw.ApplicationWindow):
                 "repository (gui/ directory) or install ntnu-vpn on your PATH."
             )
             return
-        if tunnel_running():
+        if self.tunnel_state()[0]:
             return
 
         self.pending_profile = self.profile_drop.get_selected_item().get_string()

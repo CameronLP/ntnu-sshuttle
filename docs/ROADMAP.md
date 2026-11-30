@@ -147,8 +147,11 @@ Goal: point-and-click for colleagues who don't want a terminal.
 - [x] `gui/ntnu-vpn-gtk`: connect/disconnect via `pkexec`, profile and role
       pickers, per-connection GUI password prompt (`--pw-file`), status
       polling, notifications
+- [x] Status from the CLI (`ntnu-vpn --status`, exact PID) instead of
+      `pgrep` guessing
 - [x] Optional polkit policy (`auth_admin_keep`) and security notes
-- [ ] `.desktop` file and an icon; menu entry in GNOME Activities
+- [x] `.desktop` entry and an SVG icon; install instructions in
+      `gui/README.md`
 - [ ] Autostart option (XDG autostart) and connect-on-start
 - [ ] Decide packaging: repo + `install.sh`, COPR, or Flatpak (needs the
       host-spawn workaround for sshuttle's firewall rules)

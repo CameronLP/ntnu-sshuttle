@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=NTNU VPN
+GenericName=NTNU network tunnel
+Comment=Reach NTNU's network over SSH with sshuttle — no Cisco AnyConnect
+Exec=ntnu-vpn-gtk
+Icon=io.github.cameronlp.ntnuvpn
+Terminal=false
+Categories=Network;X-VPN;
+Keywords=ntnu;vpn;sshuttle;ssh;tunnel;anyconnect;
+StartupNotify=true

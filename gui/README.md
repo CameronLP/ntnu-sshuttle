@@ -32,6 +32,21 @@ gui/ntnu-vpn-gtk            # from the repository
 ln -s "$PWD/gui/ntnu-vpn-gtk" ~/.local/bin/ntnu-vpn-gtk
 ```
 
+### Desktop entry (Activities / app grid)
+
+The repo ships `io.github.cameronlp.ntnuvpn.desktop` and an SVG icon. To
+install for your user (adjusting `Exec=` to the absolute path):
+
+```bash
+mkdir -p ~/.local/share/applications ~/.local/share/icons/hicolor/scalable/apps
+cp gui/io.github.cameronlp.ntnuvpn.svg ~/.local/share/icons/hicolor/scalable/apps/
+sed "s|^Exec=.*|Exec=$PWD/gui/ntnu-vpn-gtk|" \
+    gui/io.github.cameronlp.ntnuvpn.desktop \
+    > ~/.local/share/applications/io.github.cameronlp.ntnuvpn.desktop
+```
+
+"NTNU VPN" then shows up in GNOME Activities like any other app.
+
 ## How it works
 
 1. **Connect** opens a password dialog. The password is written to

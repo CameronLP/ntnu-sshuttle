@@ -6,6 +6,16 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are
 
 ## [Unreleased]
 
+### Changed
+
+- GUI status polling uses the CLI's `--status` (exact PID from the daemon
+  pidfile) instead of `pgrep`; the status line is shown in the window.
+
+### Added
+
+- Desktop entry and SVG icon for the GUI (`gui/*.desktop`,
+  `gui/*.svg`), with per-user install instructions in `gui/README.md`.
+
 ## [0.5.0] — 2026-11-30
 
 First tagged release. Live-verified against NTNU (tunnel, `vscode` profile,
