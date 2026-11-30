@@ -537,8 +537,6 @@ class Window(Adw.ApplicationWindow):
                 "repository (gui/ directory) or install tbane on your PATH."
             )
             return
-        if self.tunnel_state()[0]:
-            return
 
         self.pending_profile = self.profile_drop.get_selected_item().get_string()
         self.pending_role = self.role_drop.get_selected_item().get_string()
@@ -547,6 +545,50 @@ class Window(Adw.ApplicationWindow):
             self.error_dialog("Enter your NTNU username first.")
             return
 
+        # Already running? Never a silent no-op — that made profile
+        # switches look connected when the old tunnel was still up.
+        if self.tunnel_state()[0]:
+            self.offer_switch()
+            return
+        self.ask_password()
+
+    def offer_switch(self, *_):
+        dlg = Adw.MessageDialog(
+            transient_for=self,
+            modal=True,
+            heading="Tunnel already running",
+            body=(f"A tunnel is already up. Switch to profile "
+                  f"{self.pending_profile} ({self.pending_role} login)? "
+                  "The current tunnel is stopped first."),
+        )
+        dlg.add_response("cancel", "Keep current")
+        dlg.add_response("switch", "Stop and Reconnect")
+        dlg.set_response_appearance("switch", Adw.ResponseAppearance.SUGGESTED)
+        dlg.connect("response", self.on_switch_response)
+        dlg.present()
+
+    def on_switch_response(self, dlg, response):
+        dlg.destroy()
+        if response != "switch":
+            return
+        self.set_busy(True)
+        self.run_async(["pkexec", self.cli, "--stop"], self.switch_stopped)
+
+    def switch_stopped(self, code, out, err):
+        self.set_busy(False)
+        try:
+            os.unlink(self.pw_path)
+        except OSError:
+            pass
+        if code != 0:
+            self.refresh_status()
+            self.error_dialog(
+                err or f"Could not stop the running tunnel (exit {code})."
+            )
+            return
+        self.ask_password()
+
+    def ask_password(self):
         dlg = Adw.MessageDialog(
             transient_for=self,
             modal=True,

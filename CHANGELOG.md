@@ -44,10 +44,24 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are
 
 ### Fixed
 
-- **pkexec/GUI connections failed**: running as root under pkexec, `HOME`
-  pointed at `/root`, so the CLI read root's (empty) config, defaulted the
-  username to `root`, and could not find the user-installed sshuttle. The
-  CLI now relocates to the invoking user's home via `SUDO_USER`.
+- **GUI/pkexec connections used the wrong sshuttle** (system 1.3.x — the
+  release that crashes on undeliverable --dns replies, sshuttle#1273):
+  pkexec does not set SUDO_USER (it sets PKEXEC_UID), so the HOME
+  relocation never happened under pkexec, the pidfile landed in /root,
+  and sshuttle discovery fell back to /usr/sbin/sshuttle. Full-profile
+  GUI connects therefore died on the --dns crash, which looked like
+  "connected but nothing reachable". The CLI now also relocates via
+  PKEXEC_UID; verified via pkexec --dry-run: the wrapper uses
+  ~/.local/bin/sshuttle 2.0.0 again.
+- **GUI silently ignored Connect while a tunnel was already up**, so
+  switching the profile dropdown and clicking Connect did nothing while
+  the status still said "Connected" — to the old profile. It now offers
+  "Stop and Reconnect" instead.
+- **pkexec/GUI connections failed** (v0.5.0 note): running as root under
+  pkexec, `HOME` pointed at `/root`, so the CLI read root's (empty)
+  config, defaulted the username to `root`, and could not find the
+  user-installed sshuttle. The CLI now relocates to the invoking user's
+  home via `SUDO_USER`.
 
 ### Removed
 
