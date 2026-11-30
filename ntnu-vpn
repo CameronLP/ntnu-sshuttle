@@ -26,7 +26,10 @@ CONFIG_DIR=${XDG_CONFIG_HOME:-$HOME/.config}/ntnu-vpn
 CONFIG_FILE=$CONFIG_DIR/config
 PASSWORD_FILE=$CONFIG_DIR/password
 ASKPASS_FILE=$CONFIG_DIR/askpass
+PID_FILE=$CONFIG_DIR/ntnu-vpn.pid
 RUNTIME_PW=${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/ntnu-vpn-$UID.pw
+
+VERSION=0.5.0
 
 DNS=${NTNU_DNS:-129.241.0.200}
 LLM_HOST=${NTNU_LLM_HOST:-llm.hpc.ntnu.no}
@@ -45,6 +48,7 @@ PW_FILE_OVERRIDE=
 PERSIST=0
 DRY_RUN=0
 STOP=0
+STATUS=0
 SSHUTTLE_ARGS=()
 
 die() {
@@ -85,8 +89,10 @@ Password:
                            (for front-ends; the file is never stored)
 
 Other:
-  --stop                   stop a running tunnel
+  --status                show whether the tunnel is up (exit 0 = up)
+  --stop                 stop a running tunnel
   --dry-run                print the sshuttle command and exit
+  --version               print the version
   --fuck-cisco             express an opinion, then exit
   -h, --help               show this help
 
@@ -266,6 +272,14 @@ while (($#)); do
             usage
             exit 0
             ;;
+        -V | --version)
+            echo "ntnu-vpn $VERSION"
+            exit 0
+            ;;
+        --status)
+            STATUS=1
+            shift
+            ;;
         --profile)
             case ${2:-} in
                 full | web | ssh | llm | vscode | custom) PROFILE=$2 ;;
@@ -299,7 +313,8 @@ while (($#)); do
             shift 2
             ;;
         --user)
-            [[ -n ${2:-} ]] || die "--user expects a name"
+            [[ ${2:-} =~ ^[A-Za-z0-9._-]+$ ]] ||
+                die "--user expects a simple name (letters, digits, dot, dash, underscore)"
             LOGIN_USER=$2
             PERSIST=1
             shift 2
@@ -362,8 +377,9 @@ EOF
     esac
 done
 
-# A --stop run must not persist incidental flag changes (--stop --stud etc.).
-((PERSIST && !STOP)) && save_config
+# A --stop/--status run must not persist incidental flag changes
+# (--stop --stud etc.).
+((PERSIST && !STOP && !STATUS)) && save_config
 
 case $ROLE in
     ansatt) HOST=login.ansatt.ntnu.no ;;
@@ -373,9 +389,42 @@ esac
 LOGIN=${LOGIN_OVERRIDE:-$LOGIN_USER@$HOST}
 
 # --- stop ------------------------------------------------------------------
+pid_alive() {
+    ps -p "$1" -o pid= 2>/dev/null | grep -qx "$1"
+}
+
+stale_pid() {
+    local pid
+    pid=$(cat "$PID_FILE" 2>/dev/null || true)
+    if [[ -n $pid ]] && ! pid_alive "$pid"; then
+        rm -f "$PID_FILE"
+    fi
+}
+
+if ((STATUS)); then
+    stale_pid
+    pid=$(cat "$PID_FILE" 2>/dev/null || true)
+    if [[ -n $pid ]] && pid_alive "$pid"; then
+        echo "ntnu-vpn: tunnel UP (pid $pid, login $LOGIN, profile $PROFILE)"
+        exit 0
+    elif pgrep -f "sshuttle.*-r $LOGIN" >/dev/null 2>&1; then
+        echo "ntnu-vpn: tunnel UP (matched by process list; login $LOGIN)"
+        exit 0
+    else
+        echo "ntnu-vpn: tunnel DOWN (login $LOGIN, profile $PROFILE)"
+        exit 1
+    fi
+fi
+
 if ((STOP)); then
-    sudo pkill -f "sshuttle.*-r $LOGIN" || true
-    rm -f "$RUNTIME_PW"
+    stale_pid
+    pid=$(cat "$PID_FILE" 2>/dev/null || true)
+    if [[ -n $pid ]] && pid_alive "$pid"; then
+        sudo kill "$pid" 2>/dev/null || true
+    else
+        sudo pkill -f "sshuttle.*-r $LOGIN" || true
+    fi
+    rm -f "$PID_FILE" "$RUNTIME_PW"
     exit 0
 fi
 
@@ -440,6 +489,19 @@ fi
 warn_lan_overlap
 
 # --- sshuttle options --------------------------------------------------------
+# With --daemon, keep a pidfile so --status/--stop are exact.
+wants_daemon=0
+has_pidfile=0
+for opt in ${SSHUTTLE_ARGS[@]+"${SSHUTTLE_ARGS[@]}"}; do
+    case $opt in
+        --daemon | -D) wants_daemon=1 ;;
+        --pidfile | --pidfile=*) has_pidfile=1 ;;
+    esac
+done
+if ((wants_daemon && !has_pidfile)); then
+    SSHUTTLE_ARGS+=(--pidfile "$PID_FILE")
+fi
+
 SSHUTTLE_OPTS=()
 if ((USE_DNS)); then
     SSHUTTLE_OPTS+=(--dns --to-ns "$DNS")

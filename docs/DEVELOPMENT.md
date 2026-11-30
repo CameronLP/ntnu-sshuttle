@@ -145,9 +145,8 @@ page flip, disconnect. Do not test while someone else's tunnel is up.
 
 Versions are `0.x` while the interface may still move.
 
-1. Update `CHANGELOG.md` (move `Unreleased` items under the new version).
-2. `git tag -a v0.x.0 -m "v0.x.0"` and push with `git push --tags`.
-3. `gh release create v0.x.0 --generate-notes` (or paste the changelog).
-4. On GitHub, confirm the license is still detected as GPL-3.0.
-
-There are no tagged releases yet; see `CHANGELOG.md`.
+1. Bump `VERSION=` in `ntnu-vpn` and run `bash tests/check.sh`.
+2. Update `CHANGELOG.md` (move `Unreleased` items under the new version).
+3. `git tag -a v0.x.0 -m "v0.x.0"` and push with `git push --tags`.
+4. `gh release create v0.x.0 --generate-notes` (or paste the changelog).
+5. On GitHub, confirm the license is still detected as GPL-3.0.

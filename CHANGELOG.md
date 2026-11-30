@@ -2,17 +2,26 @@
 
 All notable changes to this project are documented here. Format loosely
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are
-`0.x` until the interface settles. There are no tagged releases yet.
+`0.x` until the interface settles.
 
 ## [Unreleased]
 
+## [0.5.0] — 2026-11-30
+
+First tagged release. Live-verified against NTNU (tunnel, `vscode` profile,
+ProxyJump SSH); CI green on Linux and macOS runners.
+
 ### Added
 
+- `--version`, `--status` (exact PID from the daemon pidfile, pgrep
+  fallback; exit 0 = up) and a PID-file-based `--stop` (pattern only as a
+  fallback). `--daemon` now passes `--pidfile` automatically.
+- `--user` validates its input (simple names only).
 - **macOS support in the CLI**: name
   resolution falls back to `dig`/`host` when `getent` is missing, session
   files use `$TMPDIR`, and the local-`10.x` warning uses `route` when `ip`
   is unavailable. Profiles `llm`/`vscode`/`ssh` need no tunnelled DNS.
-- **Test suite and CI**: `tests/check.sh` (42 portable, unprivileged
+- **Test suite and CI**: `tests/check.sh` (46 portable, unprivileged
   checks with an isolated config and a fake sshuttle) runs on
   `ubuntu-latest` and `macos-latest`, plus `shellcheck`. Found and fixed a
   bash 3.2 incompatibility (empty-array expansion under `set -u`) and

@@ -140,7 +140,7 @@ reset_config
 expect_run "role stud selects login.stud" "-r ${USER:-user}@login.stud.ntnu.no" --stud
 expect_run "role ansatt selects login.ansatt" "login.ansatt.ntnu.no" --ansatt
 expect_run "user is used" "-r alice@login.ansatt.ntnu.no" --user alice
-expect_error "empty user rejected" "--user expects a name" --user
+expect_error "bad user rejected" "--user expects a simple name" --user "bad user!"
 out=$(NTNU_LOGIN=bob@host.example runner_for --profile full)
 if [[ $out == *"bob@host.example"* ]]; then ok "NTNU_LOGIN env override"; else bad "NTNU_LOGIN env override" "$out"; fi
 
@@ -166,6 +166,17 @@ if [[ $out == *"SSH_ASKPASS"* && $out == *"$tmp/pw"* ]]; then ok "pw-file wires 
 out=$(runner_for --profile ssh --no-password)
 if [[ $out != *"SSH_ASKPASS"* ]]; then ok "no-password skips askpass"; else bad "no-password skips askpass" "$out"; fi
 "$CLI" --forget-password >/dev/null 2>&1 && ok "forget-password runs" || bad "forget-password runs" "exited nonzero"
+
+# --- version / status / pidfile --------------------------------------------
+out=$("$CLI" --version 2>&1)
+if [[ $out == "ntnu-vpn "* ]]; then ok "--version prints name and number"; else bad "--version prints name and number" "got: $out"; fi
+out=$("$CLI" --status 2>&1)
+status=$?
+if [[ $status -ne 0 && $out == *"DOWN"* ]]; then ok "--status reports DOWN when not running"; else bad "--status reports DOWN when not running" "status $status: $out"; fi
+out=$("$CLI" --dry-run --daemon --profile ssh 2>&1)
+if [[ $out == *"--pidfile"* && $out == *"ntnu-vpn.pid"* ]]; then ok "--daemon gets a pidfile"; else bad "--daemon gets a pidfile" "got: $out"; fi
+out=$("$CLI" --dry-run --profile ssh 2>&1)
+if [[ $out != *"--pidfile"* ]]; then ok "foreground gets no pidfile"; else bad "foreground gets no pidfile" "got: $out"; fi
 
 # --- summary ---------------------------------------------------------------
 printf -- '---\n%d passed, %d failed\n' "$pass" "$fail"

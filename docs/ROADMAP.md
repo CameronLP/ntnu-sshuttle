@@ -42,14 +42,15 @@ Goal: confidence without root.
 - [x] `shellcheck` clean and wired into CI (GitHub Actions)
 - [x] Automated tests for argument/config parsing (`tests/check.sh`, 42
       checks, run in CI on Linux **and** macOS)
-- [ ] `ntnu-vpn --status`: tunnel up/down, host, uptime (no `pkill` guessing)
-- [ ] Replace `--stop`'s `pkill -f` with a PID file written by the launcher,
+- [x] `ntnu-vpn --status`: tunnel up/down, exact PID from the daemon pidfile,
+      pgrep fallback, exit 0 when up
+- [x] `--stop` uses the PID file (written automatically with `--daemon`),
       falling back to the pattern only if needed
-- [x] Configurable routes: `--route CIDR` (repeatable) and config `ROUTES=`
-- [x] `--exclude CIDR` passthrough; auto-detect a local `10.x` LAN and warn
+- [x] `--version`
 - [x] Profiles (`full`/`web`/`ssh`/`llm`/`vscode`/`custom`) for common
       remote-work workflows
-- [ ] Validate `--user`/host input (no whitespace, no shell metacharacters)
+- [x] Validate `--user`/host input (no whitespace, no shell metacharacters)
+- [ ] Man page (`ntnu-vpn.1`) generated from `usage()` or hand-written
 - [ ] Man page (`ntnu-vpn.1`) generated from `usage()` or hand-written
 - [ ] `--version` (currently absent)
 
