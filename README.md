@@ -226,3 +226,7 @@ $ ntnu-vpn --fuck-cisco
 ```
 
 AnyConnect never asked how we felt. We're telling it anyway.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
