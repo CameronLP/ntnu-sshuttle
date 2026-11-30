@@ -61,6 +61,7 @@ Password:
 Other:
   --stop                 stop a running tunnel
   --dry-run              print the sshuttle command and exit
+  --fuck-cisco           express an opinion, then exit
   -h, --help             show this help
 
 Environment:
@@ -213,6 +214,17 @@ while (($#)); do
         --dry-run)
             DRY_RUN=1
             shift
+            ;;
+        --fuck-cisco)
+            cat <<'EOF'
+
+  Fuck you, Cisco.
+
+  Sent from an SSH tunnel that costs nothing, installs nothing, and
+  does not need a 300 MB GUI client. sshuttle, you beautiful thing.
+
+EOF
+            exit 0
             ;;
         --)
             shift

@@ -121,6 +121,7 @@ started by root via `sudo` and cannot read your keyring. `--stop` and
 | `--no-password` | ignore stored password this run |
 | `--stop` | stop a running tunnel |
 | `--dry-run` | print the command that would run |
+| `--fuck-cisco` | express an opinion, then exit |
 | `-h`, `--help` | usage |
 | anything else | passed through to sshuttle, e.g. `--daemon`, `-vv` |
 
@@ -190,8 +191,7 @@ The login host's key must already be known. Connect once manually
 
 ## Caveats
 
-- **TCP only** — no ICMP (`ping`) or general UDP.
-- **IPv4 only** — IPv6 can leak around the tunnel. If a service misbehaves,
+- **TCP only** — no ICMP (`ping`) or general UDP.- **IPv4 only** — IPv6 can leak around the tunnel. If a service misbehaves,
   disable IPv6 while connected
   (`sudo sysctl -w net.ipv6.conf.all.disable_ipv6=1`).
 - **Access equals what the login host can reach.** Services firewalled to
@@ -206,3 +206,16 @@ The login host's key must already be known. Connect once manually
 - NTNU address ranges:
   <https://ntnu.no/wiki/spaces/skyhigh/pages/112276004/External+networks>
 - sshuttle docs: <https://sshuttle.readthedocs.io/>
+
+## Fuck you, Cisco
+
+```bash
+$ ntnu-vpn --fuck-cisco
+
+  Fuck you, Cisco.
+
+  Sent from an SSH tunnel that costs nothing, installs nothing, and
+  does not need a 300 MB GUI client. sshuttle, you beautiful thing.
+```
+
+AnyConnect never asked how we felt. We're telling it anyway.
