@@ -48,7 +48,8 @@ ln -s ~/Projects/ntnu-sshuttle/ntnu-vpn ~/bin/ntnu-vpn
 ## Usage
 
 ```bash
-ntnu-vpn                    # connect as ansatt (default)
+ntnu-vpn                    # "full" profile (default)
+ntnu-vpn --profile llm      # only the IDUN LLM API host
 ntnu-vpn --stud             # connect as student
 ntnu-vpn --daemon           # run in the background
 ntnu-vpn --stop             # stop a running tunnel
@@ -58,6 +59,50 @@ ntnu-vpn --help
 
 The first run asks for nothing but your sudo password (and NTNU's password on
 the SSH prompt). Ctrl+C stops a foreground tunnel.
+
+## Profiles — choose what goes through the tunnel
+
+sshuttle routes by **destination**, so the profile decides which destinations
+are tunneled; everything else always goes direct. Presets for the common
+"working from a remote computer" workflows:
+
+| Profile | Routes | DNS via NTNU | Typical workflow |
+| --- | --- | --- | --- |
+| `full` *(default)* | `129.241.0.0/16` + `10.0.0.0/8` | yes | everything: intranet, internal-only 10.x services, SSH, LLM API |
+| `web` | `129.241.0.0/16` | yes | browser and apps to NTNU web/intranet, without the 10.x ranges |
+| `ssh` | `129.241.0.0/16` | no | SSH/SFTP to NTNU hosts (most names resolve via public DNS) |
+| `llm` | `llm.hpc.ntnu.no` resolved to a `/32` at runtime | no | VS Code / OpenCode / Claude Code against the IDUN LLM API — the smallest possible tunnel |
+| `custom` | only `--route`/`ROUTES` | no | your own list, nothing else |
+
+```bash
+ntnu-vpn --profile llm             # LLM work from an editor; tunnel invisible to the rest
+ntnu-vpn --profile web             # intranet afternoon
+ntnu-vpn --profile full            # back to everything
+```
+
+The choice is remembered in `~/.config/ntnu-vpn/config`.
+
+### Extra routes and excludes
+
+```bash
+ntnu-vpn --route 128.39.143.0/24        # add a route (repeatable, remembered)
+ntnu-vpn --exclude 10.0.0.0/24          # keep my local 10.x devices out (remembered)
+```
+
+- `--route` **adds** to the profile's routes; use `--profile custom` when you
+  want *only* your routes.
+- `--exclude` passes sshuttle's `-x`; the wrapper warns if it detects a local
+  `10.x` network while routing `10.0.0.0/8`.
+- Config keys for power users: `PROFILE`, `ROUTES` (comma-separated),
+  `EXCLUDE` in `~/.config/ntnu-vpn/config`; env overrides `NTNU_PROFILE` and
+  `NTNU_LLM_HOST` (default `llm.hpc.ntnu.no`).
+
+### Per-*program* routing
+
+If you truly want "only app X" regardless of destination, that is a different
+tool class: use an SSH SOCKS proxy (`ssh -D 1080 login.ansatt.ntnu.no`) and
+point the app at it (VS Code: `http.proxy`; CLI tools: `proxychains4`). For
+LLM and NTNU work, the profiles above are the simpler answer.
 
 ### Roles: ansatt or stud
 
@@ -119,6 +164,9 @@ started by root via `sudo` and cannot read your keyring. `--stop` and
 
 | Option | Effect |
 | --- | --- |
+| `--profile full\|web\|ssh\|llm\|custom` | select what gets routed (persisted) |
+| `--route CIDR` | add a route, repeatable (persisted) |
+| `--exclude CIDR` | exclude a subnet (`-x`), repeatable (persisted) |
 | `--ansatt` / `--stud` | select login host (persisted) |
 | `--role ansatt\|stud` | same, explicit form |
 | `--user NAME` | NTNU username (persisted) |
@@ -135,7 +183,7 @@ started by root via `sudo` and cannot read your keyring. `--stop` and
 
 | Path | Purpose |
 | --- | --- |
-| `~/.config/ntnu-vpn/config` | persisted `ROLE` and `USER_NAME` |
+| `~/.config/ntnu-vpn/config` | persisted `ROLE`, `USER_NAME`, `PROFILE`, `ROUTES`, `EXCLUDE` |
 | `~/.config/ntnu-vpn/password` | plaintext fallback only (mode 600), unused while disabled |
 | `~/.config/ntnu-vpn/askpass` | generated ssh askpass helper (only when enabled) |
 | `~/.config/ntnu-vpn/run` | generated root launcher (paths only, no secret) |

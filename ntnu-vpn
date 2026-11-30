@@ -4,22 +4,22 @@
 #
 # ntnu-vpn — NTNU network via sshuttle instead of Cisco AnyConnect.
 #
-# Routes NTNU's address space (129.241.0.0/16, 10.0.0.0/8) and DNS through
-# login.ansatt.ntnu.no or login.stud.ntnu.no. Prefers the uv-installed
-# git-master sshuttle, which contains the fix for the --dns crash:
+# Routes NTNU address space and DNS through login.ansatt.ntnu.no or
+# login.stud.ntnu.no. Prefers the uv-installed git-master sshuttle, which
+# contains the fix for the --dns crash:
 #   OSError: [Errno 101] Network is unreachable  (in dns_done -> send_udp)
 #
 # Quick usage (full docs: docs/):
-#   ntnu-vpn                    # connect as ansatt (default)
-#   ntnu-vpn --stud             # connect as student
-#   ntnu-vpn --save-password    # store the NTNU password, then connect
+#   ntnu-vpn                    # profile "full" (default)
+#   ntnu-vpn --profile llm      # only the IDUN LLM API host
+#   ntnu-vpn --stud             # student login
+#   ntnu-vpn --exclude 10.0.0.0/24   # keep local 10.x devices out
 #   ntnu-vpn --daemon           # background; stop with ntnu-vpn --stop
-#   ntnu-vpn --stop             # stop a running tunnel
-#   ntnu-vpn --dry-run          # print the command without running it
+#   ntnu-vpn --dry-run          # print what would run
 #
-# Settings (role, username) persist in ~/.config/ntnu-vpn/config.
-# A saved password lives in the system keyring, or in
-# ~/.config/ntnu-vpn/password (mode 600) when no keyring tool exists.
+# Settings (role, username, profile, routes, excludes) persist in
+# ~/.config/ntnu-vpn/config. sshuttle routes by destination, so the profile
+# decides which destinations go through the tunnel.
 set -euo pipefail
 
 CONFIG_DIR=${XDG_CONFIG_HOME:-$HOME/.config}/ntnu-vpn
@@ -28,18 +28,22 @@ PASSWORD_FILE=$CONFIG_DIR/password
 ASKPASS_FILE=$CONFIG_DIR/askpass
 RUNTIME_PW=${XDG_RUNTIME_DIR:-/tmp}/ntnu-vpn-$UID.pw
 
-ROUTES=(129.241.0.0/16 10.0.0.0/8)
 DNS=${NTNU_DNS:-129.241.0.200}
+LLM_HOST=${NTNU_LLM_HOST:-llm.hpc.ntnu.no}
 
 ROLE=ansatt
 LOGIN_USER=${USER:-$(id -un)}
 LOGIN_OVERRIDE=${NTNU_LOGIN:-}
+PROFILE=full
+EXTRA_ROUTES=()
+EXCLUDES=()
 # Password saving is disabled for now: stored passwords are ignored and
 # --save-password refuses. Flip to 1 to re-enable the keyring/askpass code.
 SAVE_PASSWORD_ENABLED=0
 USE_STORED=$SAVE_PASSWORD_ENABLED
 PERSIST=0
 DRY_RUN=0
+STOP=0
 SSHUTTLE_ARGS=()
 
 die() {
@@ -48,34 +52,45 @@ die() {
 }
 
 usage() {
-    cat <<'EOF'
+    cat <<EOF
 ntnu-vpn — connect to NTNU's network with sshuttle (no Cisco AnyConnect)
 
 Usage:
   ntnu-vpn [options] [sshuttle options]
 
-Role (remembered in ~/.config/ntnu-vpn/config):
-  --ansatt               use login.ansatt.ntnu.no (default)
-  --stud                 use login.stud.ntnu.no
-  --user NAME            NTNU username (default: $USER)
+Profiles (what goes through the tunnel; remembered):
+  --profile full           NTNU 129.241.0.0/16 + 10.0.0.0/8 + DNS (default)
+  --profile web            NTNU 129.241.0.0/16 + DNS (intranet, browser)
+  --profile ssh            NTNU 129.241.0.0/16 only (names resolve publicly)
+  --profile llm            only the IDUN LLM API host ($LLM_HOST)
+  --profile custom         only the routes from --route / ROUTES
+
+Routes:
+  --route CIDR             add a route (repeatable, remembered)
+  --exclude CIDR          exclude a subnet (repeatable, remembered)
+
+Role (remembered):
+  --ansatt                 use login.ansatt.ntnu.no (default)
+  --stud                   use login.stud.ntnu.no
+  --user NAME              NTNU username (default: \$USER)
 
 Password:
-  --save-password        disabled for now (see README)
-  --forget-password      delete a stored password
-  --no-password          ignore any stored password; type it when asked
+  --save-password          disabled for now (see docs/ROADMAP.md)
+  --forget-password        delete a stored password
+  --no-password            ignore any stored password; type it when asked
 
 Other:
-  --stop                 stop a running tunnel
-  --dry-run              print the sshuttle command and exit
-  --fuck-cisco           express an opinion, then exit
-  -h, --help             show this help
+  --stop                   stop a running tunnel
+  --dry-run                print the sshuttle command and exit
+  --fuck-cisco             express an opinion, then exit
+  -h, --help               show this help
 
 Environment:
-  NTNU_ROLE       ansatt|stud (overrides config)
-  NTNU_USER       NTNU username
-  NTNU_LOGIN      full user@host, overrides role/username
-  NTNU_DNS        NTNU resolver (default 129.241.0.200)
-  SSHUTTLE_BIN    sshuttle executable to use
+  NTNU_ROLE / NTNU_USER / NTNU_PROFILE   overrides for the config
+  NTNU_LOGIN               full user@host, overrides role/username
+  NTNU_DNS                 NTNU resolver (default 129.241.0.200)
+  NTNU_LLM_HOST            LLM API host for the llm profile
+  SSHUTTLE_BIN             sshuttle executable to use
 
 Any other option is passed through to sshuttle (e.g. --daemon, --verbose).
 EOF
@@ -88,6 +103,21 @@ load_config() {
         case $key in
             ROLE) ROLE=$val ;;
             USER_NAME) LOGIN_USER=$val ;;
+            PROFILE) PROFILE=$val ;;
+            ROUTES)
+                EXTRA_ROUTES=()
+                if [[ -n $val ]]; then
+                    local IFS=,
+                    read -r -a EXTRA_ROUTES <<<"$val"
+                fi
+                ;;
+            EXCLUDE)
+                EXCLUDES=()
+                if [[ -n $val ]]; then
+                    local IFS=,
+                    read -r -a EXCLUDES <<<"$val"
+                fi
+                ;;
         esac
     done <"$CONFIG_FILE"
 }
@@ -95,8 +125,23 @@ load_config() {
 save_config() {
     mkdir -p "$CONFIG_DIR"
     chmod 700 "$CONFIG_DIR"
-    printf 'ROLE=%s\nUSER_NAME=%s\n' "$ROLE" "$LOGIN_USER" >"$CONFIG_FILE"
+    printf 'ROLE=%s\nUSER_NAME=%s\nPROFILE=%s\n' \
+        "$ROLE" "$LOGIN_USER" "$PROFILE" >"$CONFIG_FILE"
+    printf 'ROUTES=%s\nEXCLUDE=%s\n' \
+        "$(IFS=,; echo "${EXTRA_ROUTES[*]:-}")" \
+        "$(IFS=,; echo "${EXCLUDES[*]:-}")" >>"$CONFIG_FILE"
     chmod 600 "$CONFIG_FILE"
+}
+
+valid_cidr() {
+    [[ ${1:-} =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}(/[0-9]{1,2})?$ ]]
+}
+
+resolve4() {
+    local ip
+    ip=$(getent ahostsv4 "$1" 2>/dev/null | awk 'NR==1{print $1}') || true
+    [[ -n $ip ]] || return 1
+    printf '%s' "$ip"
 }
 
 have_keyring() {
@@ -165,10 +210,33 @@ prompt_password() {
     printf '%s' "$pw"
 }
 
+# Warn when the local LAN lives inside 10.0.0.0/8 while we route it.
+warn_lan_overlap() {
+    command -v ip >/dev/null 2>&1 || return 0
+    local src route ex found
+    src=$(ip -4 route show default 2>/dev/null |
+        awk '{for (i = 1; i < NF; i++) if ($i == "src") {print $(i + 1); exit}}')
+    [[ -n $src ]] || return 0
+    [[ $src == 10.* ]] || return 0
+    for route in "${ROUTES[@]}"; do
+        [[ $route == 10.0.0.0/8 ]] || continue
+        found=0
+        for ex in "${EXCLUDES[@]}"; do
+            [[ $ex == 10.* ]] && found=1
+        done
+        if ((!found)); then
+            echo "warning: local network is 10.x ($src) and the tunnel routes 10.0.0.0/8;" >&2
+            echo "         printers/NAS may become unreachable. Consider --exclude ${src%.*}.0/24" >&2
+        fi
+        return 0
+    done
+}
+
 # Config first, then environment, then command-line flags (last wins).
 load_config
 ROLE=${NTNU_ROLE:-$ROLE}
 LOGIN_USER=${NTNU_USER:-$LOGIN_USER}
+PROFILE=${NTNU_PROFILE:-$PROFILE}
 
 # --- parse arguments -------------------------------------------------------
 while (($#)); do
@@ -177,17 +245,30 @@ while (($#)); do
             usage
             exit 0
             ;;
+        --profile)
+            case ${2:-} in
+                full | web | ssh | llm | custom) PROFILE=$2 ;;
+                *) die "unknown profile '${2:-}' (full, web, ssh, llm, custom)" ;;
+            esac
+            PERSIST=1
+            shift 2
+            ;;
+        --route)
+            valid_cidr "${2:-}" || die "--route expects an IP/CIDR, not '${2:-}'"
+            EXTRA_ROUTES+=("$2")
+            PERSIST=1
+            shift 2
+            ;;
+        --exclude)
+            valid_cidr "${2:-}" || die "--exclude expects an IP/CIDR, not '${2:-}'"
+            EXCLUDES+=("$2")
+            PERSIST=1
+            shift 2
+            ;;
         --ansatt | --stud)
             ROLE=${1#--}
             PERSIST=1
             shift
-            ;;
-        --role)
-            [[ ${2:-} == ansatt || ${2:-} == stud ]] ||
-                die "--role expects 'ansatt' or 'stud'"
-            ROLE=$2
-            PERSIST=1
-            shift 2
             ;;
         --user)
             [[ -n ${2:-} ]] || die "--user expects a name"
@@ -216,9 +297,8 @@ while (($#)); do
             shift
             ;;
         --stop)
-            sudo pkill -f "sshuttle.*${ROUTES[0]}" || true
-            rm -f "$RUNTIME_PW"
-            exit 0
+            STOP=1
+            shift
             ;;
         --dry-run)
             DRY_RUN=1
@@ -247,7 +327,8 @@ EOF
     esac
 done
 
-((PERSIST)) && save_config
+# A --stop run must not persist incidental flag changes (--stop --stud etc.).
+((PERSIST && !STOP)) && save_config
 
 case $ROLE in
     ansatt) HOST=login.ansatt.ntnu.no ;;
@@ -255,6 +336,65 @@ case $ROLE in
     *) die "unknown role '$ROLE' (use ansatt or stud)" ;;
 esac
 LOGIN=${LOGIN_OVERRIDE:-$LOGIN_USER@$HOST}
+
+# --- stop ------------------------------------------------------------------
+if ((STOP)); then
+    sudo pkill -f "sshuttle.*-r $LOGIN" || true
+    rm -f "$RUNTIME_PW"
+    exit 0
+fi
+
+# --- routes from the profile ------------------------------------------------
+USE_DNS=0
+case $PROFILE in
+    full)
+        ROUTES=(129.241.0.0/16 10.0.0.0/8)
+        USE_DNS=1
+        ;;
+    web)
+        ROUTES=(129.241.0.0/16)
+        USE_DNS=1
+        ;;
+    ssh)
+        ROUTES=(129.241.0.0/16)
+        USE_DNS=0
+        ;;
+    llm)
+        llm_ip=$(resolve4 "$LLM_HOST") ||
+            die "could not resolve $LLM_HOST — check your connection, or use --profile full"
+        ROUTES=("$llm_ip/32")
+        USE_DNS=0
+        ;;
+    custom)
+        ROUTES=()
+        ;;
+    *) die "unknown profile '$PROFILE'" ;;
+esac
+
+# Extra routes from config/flags, without duplicates.
+for route in "${EXTRA_ROUTES[@]}"; do
+    skip=0
+    for existing in ${ROUTES[@]+"${ROUTES[@]}"}; do
+        [[ $existing == "$route" ]] && skip=1
+    done
+    ((skip)) || ROUTES+=("$route")
+done
+
+if ((${#ROUTES[@]} == 0)); then
+    die "profile 'custom' needs at least one route (--route CIDR or ROUTES in $CONFIG_FILE)"
+fi
+
+warn_lan_overlap
+
+# --- sshuttle options --------------------------------------------------------
+SSHUTTLE_OPTS=()
+if ((USE_DNS)); then
+    SSHUTTLE_OPTS+=(--dns --to-ns "$DNS")
+fi
+SSHUTTLE_OPTS+=("${ROUTES[@]}")
+for exclude in "${EXCLUDES[@]}"; do
+    SSHUTTLE_OPTS+=(-x "$exclude")
+done
 
 # --- pick sshuttle ---------------------------------------------------------
 if [[ -n ${SSHUTTLE_BIN:-} ]]; then
@@ -317,8 +457,10 @@ chmod 700 "$CONFIG_DIR"
         echo 'export SSH_ASKPASS_REQUIRE=force'
         printf 'export DISPLAY=%q\n' "${DISPLAY:-:0}"
     fi
-    printf 'exec %q --dns --to-ns %q -r %q' "$SSHUTTLE" "$DNS" "$LOGIN"
-    for route in "${ROUTES[@]}"; do printf ' %q' "$route"; done
+    printf 'exec %q -r %q' "$SSHUTTLE" "$LOGIN"
+    for opt in "${SSHUTTLE_OPTS[@]}"; do
+        printf ' %q' "$opt"
+    done
     printf ' "$@"\n'
 } >"$RUNNER"
 chmod 700 "$RUNNER"
@@ -333,5 +475,5 @@ if ((DRY_RUN)); then
     exit 0
 fi
 
-echo "Routing NTNU (${ROUTES[*]}) and DNS via $LOGIN" >&2
+echo "Routing via $LOGIN — profile $PROFILE: ${ROUTES[*]}" >&2
 exec sudo "$RUNNER" ${SSHUTTLE_ARGS[@]+"${SSHUTTLE_ARGS[@]}"}

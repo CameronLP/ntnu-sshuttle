@@ -66,11 +66,18 @@ Behaviour checks (safe, no tunnel):
 
 | Check | Expected |
 | --- | --- |
+| `--profile llm --dry-run` | one `/32` route, no `--dns`, persisted |
+| `--profile web --dry-run` | `129.241.0.0/16` + `--dns --to-ns` |
+| `--profile ssh --dry-run` | `129.241.0.0/16`, no DNS options |
+| `--profile custom --dry-run` (no routes) | exit 1, hint about `--route` |
+| `--route not-an-ip --dry-run` | exit 1, message |
+| `--exclude 192.168.1.0/24 --dry-run` | `-x 192.168.1.0/24` in the runner |
 | `--stud --dry-run` | `login.stud.ntnu.no`, persisted |
 | `--ansatt --dry-run` | `login.ansatt.ntnu.no`, persisted |
 | `--user alice --dry-run` | `alice@login.ansatt.ntnu.no`, persisted |
 | `NTNU_USER=bob --dry-run` | env beats config |
 | `NTNU_ROLE=stud --dry-run` | env beats config |
+| `NTNU_PROFILE=llm --dry-run` | env beats config |
 | `--user` with no value | exit 1, message |
 | `--role nope` | exit 1, message |
 | `--forget-password` | removes keyring entry/files, exit 0 |
@@ -85,11 +92,15 @@ Privileged/manual (needs the account and 2FA):
 
 ### Housekeeping during tests
 
-- `--dry-run` with flags persists `ROLE`/`USER_NAME`. Restore your real values
-  afterwards (`ntnu-vpn --ansatt --user <you> --dry-run`).
+- `--dry-run` with flags persists `ROLE`/`USER_NAME`/`PROFILE`/`ROUTES`/
+  `EXCLUDE`. Restore your real values afterwards, e.g.
+  `ntnu-vpn --ansatt --user <you> --profile full --dry-run`, and hand-edit
+  `ROUTES=`/`EXCLUDE=` back to empty in `~/.config/ntnu-vpn/config` (there is
+  no flag that removes a remembered route yet).
 - Never leave a simulated `~/.config/ntnu-vpn/password` behind: it would be
   used by a future enabled build.
-- Do not run `--stop` while someone else's tunnel is up; it matches by route.
+- Do not run `--stop` while someone else's tunnel is up; it matches by login
+  host.
 
 ## Style
 

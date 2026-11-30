@@ -44,8 +44,10 @@ Goal: confidence without root.
 - [ ] `ntnu-vpn --status`: tunnel up/down, host, uptime (no `pkill` guessing)
 - [ ] Replace `--stop`'s `pkill -f` with a PID file written by the launcher,
       falling back to the pattern only if needed
-- [ ] Configurable routes: `--route CIDR` (repeatable) and config `ROUTES=`
-- [ ] `--exclude CIDR` passthrough; auto-detect a local `10.x` LAN and warn
+- [x] Configurable routes: `--route CIDR` (repeatable) and config `ROUTES=`
+- [x] `--exclude CIDR` passthrough; auto-detect a local `10.x` LAN and warn
+- [x] Profiles (`full`/`web`/`ssh`/`llm`/`custom`) for common remote-work
+      workflows
 - [ ] Validate `--user`/host input (no whitespace, no shell metacharacters)
 - [ ] Man page (`ntnu-vpn.1`) generated from `usage()` or hand-written
 - [ ] `--version` (currently absent)
@@ -104,8 +106,7 @@ These are nice-to-have; each adds failure modes, so they stay opt-in.
 | P0 | CI: shellcheck + syntax + parser tests | S | GitHub Actions, no secrets |
 | P0 | `--version` | XS | `VERSION=` in script |
 | P0 | PID-file based `--stop` | S | Avoid killing unrelated tunnels |
-| P1 | `--status` | S | Read PID file, show `pgrep` fallback |
-| P1 | `--route` / `--exclude` | S | Config array too; document LAN overlap |
+| P0 | `--status` | S | Read PID file, show `pgrep` fallback |
 | P1 | ControlMaster-based auth (M2) | M | Replaces password storage |
 | P1 | Man page | S | Keep in sync with `usage()` |
 | P2 | `install.sh` | S | Idempotent, checks uv/sshuttle |

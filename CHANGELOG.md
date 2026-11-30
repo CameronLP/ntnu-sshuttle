@@ -8,6 +8,13 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are
 
 ### Added
 
+- **Profiles** — choose what goes through the tunnel:
+  `full` (default), `web`, `ssh`, `llm` (only the IDUN LLM API host, resolved
+  at runtime), and `custom`. Remembered in the config.
+- `--route CIDR` / `--exclude CIDR` (repeatable, remembered) for custom
+  routing, with a warning when a local `10.x` LAN overlaps the routed
+  `10.0.0.0/8`.
+- Environment overrides `NTNU_PROFILE` and `NTNU_LLM_HOST`.
 - Documentation set: architecture, development guide, roadmap, contributing.
 - This changelog.
 

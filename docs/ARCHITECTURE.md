@@ -29,6 +29,7 @@ choosing the right sshuttle binary, and crossing the `sudo` boundary safely.
                               ▼
                  ┌──────────────────────────┐
                  │ 2. resolve role + user   │──▶ login.ansatt|stud.ntnu.no
+                 │    + profile → routes    │──▶ full/web/ssh/llm/custom
                  │    persist if flag used  │    ~/.config/ntnu-vpn/config
                  └────────────┬─────────────┘
                               ▼
@@ -59,7 +60,8 @@ choosing the right sshuttle binary, and crossing the `sudo` boundary safely.
 | Piece | Responsibility |
 | --- | --- |
 | Argument parser | Flags above; anything unknown is passed to sshuttle |
-| Config store (`config`) | `ROLE`, `USER_NAME`; plain `KEY=VALUE` lines |
+| Config store (`config`) | `ROLE`, `USER_NAME`, `PROFILE`, `ROUTES`, `EXCLUDE`; plain `KEY=VALUE` lines |
+| Profile resolver | Maps profile name to routes + DNS choice; `llm` resolves `llm.hpc.ntnu.no` at runtime |
 | Credential helpers | Keyring/plaintext store, `password_lookup`, `password_clear` |
 | Launcher generator | Writes `run` with exports, then `exec sshuttle ... "$@"` |
 | sshuttle | Opens SSH, installs firewall rules, proxies TCP + DNS |
@@ -108,7 +110,7 @@ queried from root: the runtime copy is produced in the user context before
 
 | Path | Mode | Contents |
 | --- | --- | --- |
-| `~/.config/ntnu-vpn/config` | 600 | `ROLE`, `USER_NAME` |
+| `~/.config/ntnu-vpn/config` | 600 | `ROLE`, `USER_NAME`, `PROFILE`, `ROUTES`, `EXCLUDE` |
 | `~/.config/ntnu-vpn/run` | 700 | exports + `exec sshuttle` (no secret) |
 | `~/.config/ntnu-vpn/askpass` | 700 | generated helper (only when enabled) |
 | `~/.config/ntnu-vpn/password` | 600 | plaintext fallback (only when enabled) |
@@ -162,3 +164,4 @@ Consequences:
 | D5 | Password saving disabled for now | 2FA ambiguity + root/keyring complexity outweigh the convenience |
 | D6 | GPL-3.0-or-later | Keep improvements open for the university community |
 | D7 | One-file Bash, no build step | Trivial install and review; no runtime deps beyond sshuttle |
+| D8 | Destination-based profiles, not per-process routing | sshuttle matches destinations; per-app routing needs cgroups/proxies and adds failure modes; profiles cover the real workflows |
