@@ -1,61 +1,30 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
-  <!-- T-bane application icon: the metro roundel (disc + T, like the Oslo
-       T-bane signage) on an NTNU-blue field. GNOME full-color style:
-       lit backdrop with a sheen, drop shadow lifting the subject off the
-       field, and every shape shaded from the same top-left light. -->
+  <!-- T-bane application icon: the metro roundel (disc + T, the Oslo
+       T-bane signage) as a physical disc, per the GNOME HIG app icon
+       style: flat colors on straight surfaces, depth from a darker
+       extruded "front" profile at the bottom of the object, light
+       straight from above, no drop shadows. Colors from the standard
+       GNOME palette (blue-5 field, blue-4 disc, light-4 profile). -->
   <defs>
-    <linearGradient id="field" x1="0" x2="0" y1="0" y2="128" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#4a97e8"/>
-      <stop offset="0.5" stop-color="#2e77c8"/>
-      <stop offset="1" stop-color="#123e77"/>
-    </linearGradient>
-    <linearGradient id="sheen" x1="0" x2="0" y1="0" y2="84" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.20"/>
-      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
-    </linearGradient>
-    <radialGradient id="rshadow" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0" stop-color="#041d3d" stop-opacity="0.40"/>
-      <stop offset="0.7" stop-color="#041d3d" stop-opacity="0.26"/>
-      <stop offset="1" stop-color="#041d3d" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="ring" x1="0" x2="0" y1="30" y2="102" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#ffffff"/>
-      <stop offset="1" stop-color="#d9e6f5"/>
-    </linearGradient>
-    <radialGradient id="disc" cx="0.42" cy="0.34" r="0.9">
-      <stop offset="0" stop-color="#4393dd"/>
-      <stop offset="0.55" stop-color="#2565ab"/>
-      <stop offset="1" stop-color="#0f3a6e"/>
-    </radialGradient>
-    <linearGradient id="tfront" x1="0" x2="0" y1="48" y2="94" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#ffffff"/>
-      <stop offset="1" stop-color="#e2ecf9"/>
-    </linearGradient>
+    <clipPath id="fieldClip">
+      <rect width="128" height="128" rx="32"/>
+    </clipPath>
   </defs>
 
-  <!-- backdrop -->
-  <rect width="128" height="128" rx="28" fill="url(#field)"/>
-  <rect width="128" height="128" rx="28" fill="url(#sheen)"/>
+  <!-- backdrop: flat NTNU-ish blue (GNOME palette blue-5) -->
+  <rect width="128" height="128" rx="32" fill="#1a5fb4"/>
 
-  <!-- roundel shadow (lifts the roundel off the field) -->
-  <circle cx="64" cy="69.5" r="38" fill="url(#rshadow)"/>
-
-  <!-- white ring -->
-  <circle cx="64" cy="66" r="36" fill="url(#ring)"/>
-  <!-- inner blue disc, lit from the top-left -->
-  <circle cx="64" cy="66" r="28" fill="url(#disc)"/>
-  <!-- inner rim shading where disc meets ring -->
-  <circle cx="64" cy="66" r="28" fill="none" stroke="#0f3a6e"
-          stroke-opacity="0.25" stroke-width="1.5"/>
-
-  <!-- T: soft shadow copy, then lit front -->
-  <g fill="#0a2f5e" opacity="0.45" transform="translate(0 2)">
-    <rect x="44" y="49" width="40" height="12" rx="3"/>
-    <rect x="58" y="60" width="12" height="35" rx="3"/>
+  <!-- roundel disc: extruded front profile (darker), then top face -->
+  <g clip-path="url(#fieldClip)">
+    <circle cx="64" cy="67" r="34" fill="#c0bfbc"/>
   </g>
-  <g fill="url(#tfront)">
-    <rect x="44" y="48" width="40" height="12" rx="3"/>
-    <rect x="58" y="59" width="12" height="35" rx="3"/>
+  <circle cx="64" cy="61" r="34" fill="#ffffff"/>
+
+  <!-- printed detail on the top face: inner disc + T -->
+  <circle cx="64" cy="61" r="26" fill="#1c71d8"/>
+  <g fill="#ffffff">
+    <rect x="47" y="43" width="34" height="12" rx="3"/>
+    <rect x="58" y="55" width="12" height="32" rx="3"/>
   </g>
 </svg>
