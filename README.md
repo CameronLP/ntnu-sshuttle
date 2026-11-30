@@ -256,6 +256,22 @@ The login host's key must already be known. Connect once manually
 - Idle drops: add `ServerAliveInterval 30` to `~/.ssh/config`; a
   `ControlMaster`/`ControlPersist` block also reuses one 2FA session.
 
+## GNOME front-end
+
+A small GTK4/libadwaita app drives the CLI — connect button, profile/role
+pickers, a GUI password prompt (asked per connection, never stored), status
+and notifications:
+
+```bash
+gui/ntnu-vpn-gtk        # run from the repository
+```
+
+Privilege escalation goes through `pkexec` (GNOME's native auth dialog), the
+password reaches ssh via the CLI's `--pw-file` session mechanism, and
+everything else stays in the auditable CLI. Requirements, the optional
+polkit policy, security notes and the cross-platform status:
+[gui/README.md](gui/README.md).
+
 ## Documentation
 
 | Document | Contents |

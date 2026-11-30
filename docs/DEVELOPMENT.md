@@ -103,6 +103,22 @@ Privileged/manual (needs the account and 2FA):
 - Do not run `--stop` while someone else's tunnel is up; it matches by login
   host.
 
+## GUI checks
+
+```bash
+python3 -m py_compile gui/ntnu-vpn-gtk        # syntax
+python3 - <<'EOF'                             # logic without opening a window
+from importlib.machinery import SourceFileLoader
+m = SourceFileLoader("ntnu_vpn_gtk", "gui/ntnu-vpn-gtk").load_module()
+assert m.find_cli(), "CLI not found"
+print("profile:", m.config_value("PROFILE", "full"))
+print("tunnel up:", m.tunnel_running())
+EOF
+```
+
+Manual: run `gui/ntnu-vpn-gtk`, connect with a real profile, watch the status
+page flip, disconnect. Do not test while someone else's tunnel is up.
+
 ## Style
 
 - Bash, `set -euo pipefail`, quoted expansions, arrays for lists.

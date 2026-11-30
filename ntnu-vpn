@@ -41,6 +41,7 @@ EXCLUDES=()
 # --save-password refuses. Flip to 1 to re-enable the keyring/askpass code.
 SAVE_PASSWORD_ENABLED=0
 USE_STORED=$SAVE_PASSWORD_ENABLED
+PW_FILE_OVERRIDE=
 PERSIST=0
 DRY_RUN=0
 STOP=0
@@ -79,6 +80,8 @@ Password:
   --save-password          disabled for now (see docs/ROADMAP.md)
   --forget-password        delete a stored password
   --no-password            ignore any stored password; type it when asked
+  --pw-file PATH           read the password from a file for this run
+                           (for front-ends; the file is never stored)
 
 Other:
   --stop                   stop a running tunnel
@@ -297,6 +300,13 @@ while (($#)); do
             USE_STORED=0
             shift
             ;;
+        --pw-file)
+            # Session credential for front-ends (e.g. ntnu-vpn-gtk): the file
+            # is read for this run only and never copied or stored by us.
+            [[ -n ${2:-} ]] || die "--pw-file expects a path"
+            PW_FILE_OVERRIDE=$2
+            shift 2
+            ;;
         --stop)
             STOP=1
             shift
@@ -446,7 +456,17 @@ fi
 
 PW=
 PW_RUNTIME_FILE=
-if ((USE_STORED)); then
+if [[ -n $PW_FILE_OVERRIDE ]]; then
+    if [[ ! -f $PW_FILE_OVERRIDE || ! -s $PW_FILE_OVERRIDE ]]; then
+        die "--pw-file: '$PW_FILE_OVERRIDE' is missing or empty"
+    fi
+    mode=$(stat -c %a "$PW_FILE_OVERRIDE" 2>/dev/null || true)
+    if [[ -n $mode && $mode != 600 && $mode != 400 ]]; then
+        echo "warning: $PW_FILE_OVERRIDE should be mode 600 (is $mode)" >&2
+    fi
+    write_askpass
+    PW_RUNTIME_FILE=$PW_FILE_OVERRIDE
+elif ((USE_STORED)); then
     PW=$(password_lookup)
 fi
 if [[ -n $PW ]]; then

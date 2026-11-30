@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC
+ "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!--
+  ntnu-vpn polkit action. Install to /usr/share/polkit-1/actions/ so that
+  pkexec recognises ntnu-vpn and remembers authorization for a short while
+  (auth_admin_keep) instead of prompting for every connect/disconnect.
+
+  IMPORTANT: change exec.path below to the absolute path of YOUR ntnu-vpn
+  script — pkexec matches actions by executable path. Without this file,
+  pkexec still works, it just asks for admin auth every time.
+-->
+<policyconfig>
+  <vendor>ntnu-sshuttle</vendor>
+  <action id="io.github.cameronlp.ntnuvpn.run">
+    <description>Start or stop the NTNU VPN tunnel</description>
+    <description xml:lang="nb">Start eller stopp NTNU VPN-tunnelen</description>
+    <message>Authentication is required to manage the NTNU VPN tunnel</message>
+    <message xml:lang="nb">Autentisering kreves for å styre NTNU VPN-tunnelen</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/local/bin/ntnu-vpn</annotate>
+    <annotate key="org.freedesktop.policykit.exec.allow_gui">true</annotate>
+  </action>
+</policyconfig>

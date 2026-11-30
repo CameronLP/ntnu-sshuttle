@@ -8,6 +8,11 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are
 
 ### Added
 
+- **GNOME front-end** (`gui/ntnu-vpn-gtk`, GTK4/libadwaita): connect and
+  disconnect with `pkexec`, profile/role pickers, per-connection password
+  prompt, status polling and notifications. Optional polkit policy included.
+- `--pw-file PATH` for front-ends: a session-only password source read for
+  this run and never stored.
 - **Profiles** — choose what goes through the tunnel:
   `full` (default), `web`, `ssh`, `llm` (only the IDUN LLM API host, resolved
   at runtime), `vscode` (LLM API + login host for Remote-SSH), and `custom`.

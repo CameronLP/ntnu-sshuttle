@@ -138,6 +138,20 @@ Effort: XS < 1h, S ≈ half day, M ≈ 1–3 days.
 3. Is publishing inside NTNU (GitLab) preferred over a public GitHub repo?
 4. Is WSL/macOS support in scope, or Linux-only?
 
+### M5 — GNOME front-end (started)
+
+Goal: point-and-click for colleagues who don't want a terminal.
+
+- [x] `gui/ntnu-vpn-gtk`: connect/disconnect via `pkexec`, profile and role
+      pickers, per-connection GUI password prompt (`--pw-file`), status
+      polling, notifications
+- [x] Optional polkit policy (`auth_admin_keep`) and security notes
+- [ ] `.desktop` file and an icon; menu entry in GNOME Activities
+- [ ] Autostart option (XDG autostart) and connect-on-start
+- [ ] Decide packaging: repo + `install.sh`, COPR, or Flatpak (needs the
+      host-spawn workaround for sshuttle's firewall rules)
+- [ ] Status from the CLI (`--status --json`) instead of `pgrep` guessing
+
 ## How to contribute
 
 See [CONTRIBUTING](../CONTRIBUTING.md). Small PRs, one concern each; update
