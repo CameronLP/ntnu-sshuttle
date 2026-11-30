@@ -10,7 +10,10 @@ tbane script; this app only drives it:
     pkexec tbane --profile P --role R --user U --pw-file F --daemon
     pkexec tbane --stop
 
-Requirements: GTK4, libadwaita, PyGObject, pkexec (polkit).
+If pkexec authentication fails (for example because no fingerprint sensor
+is available), the app falls back to sudo with a GUI password prompt.
+
+Requirements: GTK4, libadwaita, PyGObject, pkexec (polkit) or sudo.
 See gui/README.md for details and the security notes.
 """
 import os
@@ -498,7 +501,7 @@ class Window(Adw.ApplicationWindow):
         except OSError:
             pass
 
-    def run_async(self, cmd, done, input_text=None, timeout=None):
+    def run_async(self, cmd, done, input_text=None, timeout=None, env=None):
         """Run cmd off the UI thread; call done(code, stdout, stderr).
 
         Output goes to temporary files, never pipes: a --daemon child keeps
@@ -506,6 +509,10 @@ class Window(Adw.ApplicationWindow):
         """
         def worker():
             try:
+                run_env = None
+                if env is not None:
+                    run_env = os.environ.copy()
+                    run_env.update(env)
                 with tempfile.TemporaryFile("w+") as out, \
                         tempfile.TemporaryFile("w+") as err:
                     proc = subprocess.run(
@@ -516,6 +523,7 @@ class Window(Adw.ApplicationWindow):
                         text=True,
                         check=False,
                         timeout=timeout,
+                        env=run_env,
                     )
                     out.seek(0)
                     err.seek(0)
@@ -528,6 +536,89 @@ class Window(Adw.ApplicationWindow):
             GLib.idle_add(done, *result)
 
         threading.Thread(target=worker, daemon=True).start()
+
+    # --- privilege escalation fallback ---------------------------------------
+    def _make_sudo_askpass(self, password):
+        """Create temporary SUDO_ASKPASS helper that prints password."""
+        temp_dir = os.environ.get("XDG_RUNTIME_DIR", tempfile.gettempdir())
+        pw_file = os.path.join(
+            temp_dir, f"tbane-sudo-pw-{os.getuid()}-{os.getpid()}.tmp"
+        )
+        askpass = os.path.join(
+            temp_dir, f"tbane-sudo-askpass-{os.getuid()}-{os.getpid()}.sh"
+        )
+
+        fd = os.open(pw_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as fh:
+            fh.write(password)
+        os.chmod(pw_file, 0o600)
+
+        with open(askpass, "w") as fh:
+            fh.write(f'#!/bin/sh\ncat "{pw_file}"\n')
+        os.chmod(askpass, 0o700)
+
+        return askpass, pw_file
+
+    def _cleanup_sudo_askpass(self, askpass, pw_file):
+        for f in (askpass, pw_file):
+            try:
+                os.unlink(f)
+            except OSError:
+                pass
+
+    def offer_sudo_fallback(self, original_error, cmd, done):
+        dlg = Adw.MessageDialog(
+            transient_for=self,
+            modal=True,
+            heading="Authentication failed",
+            body=(
+                f"{original_error}\n\n"
+                "Unable to authenticate with the system dialog. "
+                "Enter your computer password below to continue with sudo:"
+            ),
+        )
+        self.sudo_pw_entry = Gtk.Entry(visibility=False, hexpand=True)
+        self.sudo_pw_entry.set_input_purpose(Gtk.InputPurpose.PASSWORD)
+        dlg.set_extra_child(self.sudo_pw_entry)
+        dlg.add_response("cancel", "Cancel")
+        dlg.add_response("sudo", "Authenticate")
+        dlg.set_response_appearance("sudo", Adw.ResponseAppearance.SUGGESTED)
+        dlg.connect(
+            "response", lambda d, r: self.on_sudo_response(d, r, cmd, done)
+        )
+        dlg.present()
+
+    def on_sudo_response(self, dlg, response, cmd, done):
+        password = self.sudo_pw_entry.get_text() if response == "sudo" else ""
+        dlg.destroy()
+        self.sudo_pw_entry = None
+        if not password:
+            done(1, "", "Authentication cancelled")
+            return
+        self._run_sudo(cmd, password, done)
+
+    def _run_sudo(self, cmd, password, done):
+        askpass, pw_file = self._make_sudo_askpass(password)
+        del password
+
+        def sudo_done(code, out, err):
+            self._cleanup_sudo_askpass(askpass, pw_file)
+            done(code, out, err)
+
+        self.run_async(
+            ["sudo", "-A"] + cmd, sudo_done, env={"SUDO_ASKPASS": askpass}
+        )
+
+    def run_privileged(self, cmd, done):
+        """Run cmd with elevated privileges. Try pkexec first, fall back to sudo."""
+        def pkexec_done(code, out, err):
+            if code == 0:
+                done(0, out, err)
+                return
+            msg = err or f"pkexec exited with status {code}."
+            self.offer_sudo_fallback(msg, cmd, done)
+
+        self.run_async(["pkexec"] + cmd, pkexec_done)
 
     # --- connect / disconnect ------------------------------------------------
     def on_connect(self, *_):
@@ -572,7 +663,7 @@ class Window(Adw.ApplicationWindow):
         if response != "switch":
             return
         self.set_busy(True)
-        self.run_async(["pkexec", self.cli, "--stop"], self.switch_stopped)
+        self.run_privileged([self.cli, "--stop"], self.switch_stopped)
 
     def switch_stopped(self, code, out, err):
         self.set_busy(False)
@@ -625,7 +716,7 @@ class Window(Adw.ApplicationWindow):
         del password
 
         cmd = [
-            "pkexec", self.cli,
+            self.cli,
             "--profile", self.pending_profile,
             "--role", self.pending_role,
             "--user", self.pending_user,
@@ -633,11 +724,11 @@ class Window(Adw.ApplicationWindow):
             "--daemon",
         ]
         self.set_busy(True)
-        self.run_async(cmd, self.connect_done)
+        self.run_privileged(cmd, self.connect_done)
 
     def connect_done(self, code, out, err):
-        # pkexec + --daemon returning only means sshuttle forked; confirm
-        # the tunnel actually came up before declaring success.
+        # Privileged run + --daemon returning only means sshuttle forked;
+        # confirm the tunnel actually came up before declaring success.
         if code != 0:
             self.set_busy(False)
             self.refresh_status()
@@ -673,7 +764,7 @@ class Window(Adw.ApplicationWindow):
         if not self.cli:
             return
         self.set_busy(True)
-        self.run_async(["pkexec", self.cli, "--stop"], self.disconnect_done)
+        self.run_privileged([self.cli, "--stop"], self.disconnect_done)
 
     def disconnect_done(self, code, out, err):
         self.set_busy(False)

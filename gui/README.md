@@ -22,6 +22,7 @@ role, prompts for the password, and shows status.
 - Linux with GTK4, libadwaita and PyGObject
   (Fedora: `sudo dnf install python3-gobject gtk4 libadwaita`)
 - `pkexec` (polkit) — part of any desktop install
+- `sudo` — fallback when pkexec authentication fails (e.g. no fingerprint sensor)
 - the `tbane` script (found automatically: repo sibling, same dir, PATH)
 
 ## Run
@@ -62,11 +63,15 @@ sed "s|^Exec=.*|Exec=$PWD/gui/tbane-gtk|" \
      needs root for firewall rules. Under pkexec the CLI runs as root, so it
      reads `SUDO_USER` to relocate to *your* config and find *your*
      sshuttle — no root-owned copies of your settings are created.
+   - If pkexec fails (fingerprint unavailable, dialog cancelled, etc.), the
+     app falls back to `sudo -A` with a temporary `SUDO_ASKPASS` helper that
+     asks for your computer password in a GNOME dialog.
    - `--pw-file` makes the CLI point `SSH_ASKPASS` at the session file for
      this run only — nothing is stored, unlike the disabled keyring saving.
    - `--daemon` backgrounds sshuttle; the app returns immediately.
 3. **Status** is polled every two seconds (`pgrep` on the sshuttle process).
-4. **Disconnect** runs `pkexec tbane --stop` and deletes the session file.
+4. **Disconnect** runs `pkexec tbane --stop` (with the same sudo fallback) and
+   deletes the session file.
 
 ## polkit policy (optional, recommended)
 

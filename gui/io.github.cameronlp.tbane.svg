@@ -1,18 +1,39 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
-  <defs>
-    <clipPath id="field">
-      <rect width="128" height="128" rx="32"/>
-    </clipPath>
-  </defs>
-  <rect width="128" height="128" rx="32" fill="#1a5fb4"/>
-  <g clip-path="url(#field)">
-    <circle cx="64" cy="67" r="44" fill="#c0bfbc"/>
-  </g>
-  <circle cx="64" cy="62" r="44" fill="#ffffff"/>
-  <circle cx="64" cy="62" r="34" fill="#1c71d8"/>
-  <g fill="#ffffff">
-    <rect x="45" y="42" width="38" height="14" rx="4"/>
-    <rect x="57" y="56" width="14" height="40" rx="4"/>
+<!--
+  T-bane app icon — Oslo T-bane metro roundel on an NTNU-blue field,
+  rendered in the GNOME isometric-extruded style.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="132" viewBox="0 0 128 132">
+  <!--
+    Base — raised NTNU-blue tile.
+    ViewBox expanded to 132 height so the 4px bottom extrusion isn't clipped.
+  -->
+    Front face (darker, offset), then top face.
+  -->
+  <rect x="0" y="4" width="128" height="128" rx="28" fill="#002d75"/>
+  <rect x="0" y="0" width="128" height="128" rx="28" fill="#003DA5"/>
+
+  <!--
+    White ring — extruded look.
+    Front face (darker/offset) drawn first, then top face.
+  -->
+  <rect x="24" y="24" width="80" height="80" rx="20" fill="#c0bfbc"/>
+  <rect x="24" y="24" width="80" height="80" rx="20" fill="#ffffff"/>
+
+  <!--
+    NTNU-blue disc inside the ring — also extruded.
+    Front face (darker blue), then top face.
+  -->
+  <rect x="36" y="36" width="56" height="56" rx="14" fill="#002d75"/>
+  <rect x="36" y="36" width="56" height="56" rx="14" fill="#003DA5"/>
+
+  <!--
+    Bold white T — Oslo T-bane style.
+    Horizontal bar with rounded ends, vertical stem with sharp top
+    (flush against bar) and rounded bottom.
+  -->
+  <g fill="#FFFFFF">
+    <rect x="44" y="45" width="40" height="11" rx="3"/>
+    <path d="M59 56 L69 56 L69 80 A3 3 0 0 1 66 83 L62 83 A3 3 0 0 1 59 80 Z"/>
   </g>
 </svg>
