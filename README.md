@@ -221,7 +221,42 @@ ssh some-host.somedep.ntnu.no                       # direct, no jumphost
 
 Use `curl`/`ssh`, not `ping`: sshuttle only proxies TCP.
 
+### Remote VS Code (Remote-SSH to lab machines)
+
+Two ways, pick either:
+
+- **Profile `full` (or `ssh`)** — the lab subnet (`129.241.0.0/16`) goes
+  through the tunnel, so VS Code's direct connections to e.g.
+  `aulus2.ies.ntnu.no` just work.
+- **Any profile + ProxyJump** — add a jump through the login host to your
+  `~/.ssh/config`, and VS Code works no matter what is routed (even with
+  no tunnel, since the login host is publicly reachable):
+
+  ```sshconfig
+  Host aulus2.ies.ntnu.no
+      User camerop
+      ProxyJump camerop@login.ansatt.ntnu.no
+  ```
+
+  The `vscode` profile relies on this: it routes only the LLM API host
+  and the login host, on purpose.
+
 ## Troubleshooting
+
+### GUI says Connected, but NTNU hosts are unreachable
+
+Two known traps, both fixed but worth knowing:
+
+1. **The pkexec-launched tunnel used the distro sshuttle (1.3.x)**, which
+   dies on the first undeliverable DNS reply when `--dns` is active
+   (profile `full`). pkexec announces the invoking user via `PKEXEC_UID`
+   (not `SUDO_USER`), which older versions of this script didn't handle —
+   the fix makes the tunnel use `~/.local/bin/sshuttle` again. Check what
+   is actually running: `ps aux | grep sshuttle`.
+2. **Clicking Connect while a tunnel is already up used to be a silent
+   no-op**, so switching the profile did nothing and the old profile kept
+   routing. The GUI now offers "Stop and Reconnect". Check what is
+   actually routed: `tbane --status` and `sudo nft list ruleset`.
 
 ### `OSError: [Errno 101] Network is unreachable` in `dns_done`
 
