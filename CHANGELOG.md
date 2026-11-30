@@ -24,6 +24,11 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are
 
 ### Added
 
+- **Style switcher in the primary menu** — the round Follow System /
+  Light / Dark swatches (GNOME Text Editor / Melange pattern) sit at the
+  top of the hamburger menu as a custom popover section; the choice is
+  applied live via Adw.StyleManager and persisted as `STYLE=` in the
+  config.
 - GUI About page with disclaimer and credits (sshuttle, NTNU HPC docs,
   license), with links, under the window menu — plus "Report an issue".
 - GUI: **username entry** in the window (prefilled from the config, passed

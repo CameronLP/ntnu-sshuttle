@@ -30,39 +30,66 @@ APP_ID = "io.github.cameronlp.tbane"
 APP_NAME = "T-bane"
 PROFILES = ["full", "web", "ssh", "llm", "vscode", "custom"]
 ROLES = ["ansatt", "stud"]
-STYLES = [("System", "auto"), ("Light", "light"), ("Dark", "dark")]
 
-# Circles for the Appearance dialog (the GNOME "Style" chooser pattern).
-APPEARANCE_CSS = b"""
-.tstyle-circle {
+# Round light/dark/follow-system swatches in the primary menu — the same
+# pattern as GNOME Text Editor's EditorThemeSelector (and Melange's
+# build_theme_selector). A grouped Gtk.CheckButton's indicator subnode is
+# named "radio"; the CSS hides it and repositions it into the bottom-right
+# corner as the selected-state checkmark badge.
+THEME_SELECTOR_CSS = b"""
+.theme-selector-box {
+    margin: 9px;
+}
+.theme-selector-box checkbutton.theme-selector {
+    padding: 1px;
+    min-height: 44px;
+    min-width: 44px;
+    background-clip: content-box;
     border-radius: 9999px;
-    min-width: 56px;
-    min-height: 56px;
+    box-shadow: inset 0 0 0 1px @borders;
 }
-.tstyle-light {
-    background: #fafafa;
-    border: 1px solid rgba(0, 0, 0, 0.25);
+.theme-selector-box checkbutton.theme-selector:checked {
+    box-shadow: inset 0 0 0 2px @theme_selected_bg_color;
 }
-.tstyle-dark {
-    background: #262626;
-    border: 1px solid rgba(255, 255, 255, 0.12);
+.theme-selector-box checkbutton.theme-selector.follow {
+    background-image: linear-gradient(
+        to bottom right,
+        #fff 49.99%,
+        #202020 50.01%
+    );
 }
-.tstyle-system {
-    background: linear-gradient(90deg, #fafafa 0%, #fafafa 50%,
-                                #262626 50%, #262626 100%);
-    border: 1px solid rgba(0, 0, 0, 0.25);
+.theme-selector-box checkbutton.theme-selector.light {
+    background-color: #fff;
+}
+.theme-selector-box checkbutton.theme-selector.dark {
+    background-color: #202020;
+}
+.theme-selector-box checkbutton.theme-selector radio {
+    -gtk-icon-source: none;
+    border: none;
+    background: none;
+    box-shadow: none;
+    min-width: 12px;
+    min-height: 12px;
+    transform: translate(27px, 14px);
+    padding: 2px;
+}
+.theme-selector-box checkbutton.theme-selector radio:checked {
+    -gtk-icon-source: -gtk-icontheme("object-select-symbolic");
+    background-color: @theme_selected_bg_color;
+    color: @theme_selected_fg_color;
 }
 """
 
 
-def ensure_appearance_css():
+def ensure_theme_selector_css():
     """Register the circle styles once per display."""
     display = Gdk.Display.get_default()
     if display is None:
         return
     provider = Gtk.CssProvider()
     try:
-        provider.load_from_data(APPEARANCE_CSS)
+        provider.load_from_data(THEME_SELECTOR_CSS)
     except Exception:
         return
     Gtk.StyleContext.add_provider_for_display(
@@ -230,30 +257,42 @@ class Window(Adw.ApplicationWindow):
         copy_status_action = Gio.SimpleAction.new("copy-status", None)
         copy_status_action.connect("activate", self.copy_status)
         self.add_action(copy_status_action)
-        appearance_action = Gio.SimpleAction.new("appearance", None)
-        appearance_action.connect("activate", self.show_appearance)
-        self.add_action(appearance_action)
 
         # Apply the saved appearance (follow system / light / dark).
-        ensure_appearance_css()
+        ensure_theme_selector_css()
         self._current_style = config_value("STYLE", "auto")
-        self._style_checks = {}
         self.apply_style(self._current_style)
+        self.theme_box = self.build_theme_selector()
 
+        # Primary menu. The first section is a custom widget slot holding
+        # the round System/Light/Dark style swatches (Melange / GNOME Text
+        # Editor pattern), built in build_theme_selector below.
         menu = Gio.Menu()
-        menu.append("Copy tunnel status", "win.copy-status")
-        menu.append("Appearance…", "win.appearance")
+        theme_section = Gio.Menu()
+        theme_slot = Gio.MenuItem.new(None, None)
+        theme_slot.set_attribute_value(
+            "custom", GLib.Variant.new_string("theme-selector")
+        )
+        theme_section.append_item(theme_slot)
+        menu.append_section(None, theme_section)
+
+        main_section = Gio.Menu()
+        main_section.append("Copy tunnel status", "win.copy-status")
+        menu.append_section(None, main_section)
         about_section = Gio.Menu()
         about_section.append("About " + APP_NAME, "win.about")
         about_section.append("Report an Issue", "win.report")
         menu.append_section(None, about_section)
-        menu_btn = Gtk.MenuButton(
-            icon_name="open-menu-symbolic", menu_model=menu
+        self.menu_btn = Gtk.MenuButton(
+            icon_name="open-menu-symbolic", menu_model=menu, primary=True
         )
-        menu_btn.set_tooltip_text("Main menu")
+        self.menu_btn.set_tooltip_text("Main menu")
+        self.menu_btn.get_popover().add_child(
+            self.theme_box, "theme-selector"
+        )
 
         header = Adw.HeaderBar()
-        header.pack_end(menu_btn)
+        header.pack_end(self.menu_btn)
 
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         box.append(header)
@@ -387,46 +426,42 @@ class Window(Adw.ApplicationWindow):
         except Exception:
             pass
 
-    def set_style(self, scheme):
-        """Switch scheme, move the checkmark, persist."""
+    def build_theme_selector(self):
+        """Round follow/light/dark swatches, shown inside the primary menu
+        (same pattern as GNOME Text Editor's EditorThemeSelector / Melange).
+        """
+        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        box.add_css_class("theme-selector-box")
+
+        options = [
+            ("follow", "Follow System Style", "auto"),
+            ("light", "Light Style", "light"),
+            ("dark", "Dark Style", "dark"),
+        ]
+        group_button = None
+        for css_class, tooltip, scheme in options:
+            button = Gtk.CheckButton()
+            button.add_css_class("theme-selector")
+            button.add_css_class(css_class)
+            button.set_hexpand(True)
+            button.set_halign(Gtk.Align.CENTER)
+            button.set_focus_on_click(False)
+            button.set_tooltip_text(tooltip)
+            if group_button is None:
+                group_button = button
+            else:
+                button.set_group(group_button)
+            button.set_active(self._current_style == scheme)
+            button.connect("toggled", self.on_theme_toggled, scheme)
+            box.append(button)
+        return box
+
+    def on_theme_toggled(self, button, scheme):
+        if not button.get_active():
+            return
         self._current_style = scheme
-        for name, check in self._style_checks.items():
-            check.set_visible(name == scheme)
         self.apply_style(scheme)
         self.save_style(scheme)
-
-    def _style_button(self, label, scheme):
-        """One big preview circle with a caption, like GNOME's Style chooser."""
-        circle = Gtk.Box(css_classes=["tstyle-circle", f"tstyle-{scheme}"])
-        check = Gtk.Image(icon_name="object-select-symbolic")
-        check.set_halign(Gtk.Align.CENTER)
-        check.set_valign(Gtk.Align.CENTER)
-        check.set_visible(scheme == self._current_style)
-        overlay = Gtk.Overlay()
-        overlay.set_child(circle)
-        overlay.add_overlay(check)
-        self._style_checks[scheme] = check
-
-        button = Gtk.Button(css_classes=["flat", "circular"])
-        button.set_child(overlay)
-        button.set_tooltip_text(label)
-        button.connect("clicked", lambda *_: self.set_style(scheme))
-
-        column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        column.append(button)
-        column.append(Gtk.Label(label=label, css_classes=["caption"]))
-        return column
-
-    def show_appearance(self, *_):
-        """The GNOME-style appearance dialog: System / Light / Dark circles."""
-        self._style_checks = {}
-        row = Gtk.Box(spacing=24, halign=Gtk.Align.CENTER,
-                      margin_top=28, margin_bottom=28,
-                      margin_start=24, margin_end=24)
-        for label, scheme in STYLES:
-            row.append(self._style_button(label, scheme))
-        dlg = Adw.Dialog(title="Appearance", child=row)
-        dlg.present(self)
 
     def save_style(self, scheme):
         """Persist STYLE= in the config, preserving the other keys."""
