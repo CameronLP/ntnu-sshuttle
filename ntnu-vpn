@@ -9,7 +9,7 @@
 # git-master sshuttle, which contains the fix for the --dns crash:
 #   OSError: [Errno 101] Network is unreachable  (in dns_done -> send_udp)
 #
-# Quick usage (full docs: README.md):
+# Quick usage (full docs: docs/):
 #   ntnu-vpn                    # connect as ansatt (default)
 #   ntnu-vpn --stud             # connect as student
 #   ntnu-vpn --save-password    # store the NTNU password, then connect

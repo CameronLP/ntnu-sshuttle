@@ -1,0 +1,121 @@
+# Development
+
+## Layout
+
+```
+ntnu-sshuttle/
+├── ntnu-vpn          # the entire program (Bash)
+├── README.md         # user-facing docs
+├── CHANGELOG.md
+├── CONTRIBUTING.md
+├── LICENSE           # GPL-3.0
+├── docs/
+│   ├── README.md
+│   ├── ARCHITECTURE.md
+│   ├── DEVELOPMENT.md
+│   └── ROADMAP.md
+└── .gitignore
+```
+
+No build step. Edit `ntnu-vpn`, run it.
+
+## Prerequisites
+
+- Bash 4+ (arrays, `printf %q`)
+- `ssh`, `sudo`, and sshuttle: `uv tool install --force git+https://github.com/sshuttle/sshuttle`
+- Optional: `secret-tool` (libsecret) for the disabled credential path,
+  `shellcheck` for linting
+
+## Running from a checkout
+
+```bash
+./ntnu-vpn --help
+./ntnu-vpn --dry-run              # no sudo, no network
+./ntnu-vpn --dry-run --stud       # inspect the login host
+```
+
+`--dry-run` prints the launcher path and the arguments it would run, without
+touching sudo or the network. To see what the launcher will do:
+
+```bash
+cat ~/.config/ntnu-vpn/run
+```
+
+Debugging a real run:
+
+```bash
+bash -x ./ntnu-vpn --dry-run      # trace the wrapper
+./ntnu-vpn -vv                    # sshuttle verbosity (passed through)
+```
+
+## Test matrix
+
+There is no automated suite yet (see
+[ROADMAP](ROADMAP.md#m1--hardening)). These checks are cheap and should pass
+before every commit:
+
+```bash
+bash -n ntnu-vpn                       # syntax
+shellcheck ntnu-vpn                    # if installed
+./ntnu-vpn --help                      # exits 0, mentions all flags
+./ntnu-vpn --dry-run                   # prints sudo <runner>
+./ntnu-vpn --save-password; echo $?    # must be 1 while disabled
+```
+
+Behaviour checks (safe, no tunnel):
+
+| Check | Expected |
+| --- | --- |
+| `--stud --dry-run` | `login.stud.ntnu.no`, persisted |
+| `--ansatt --dry-run` | `login.ansatt.ntnu.no`, persisted |
+| `--user alice --dry-run` | `alice@login.ansatt.ntnu.no`, persisted |
+| `NTNU_USER=bob --dry-run` | env beats config |
+| `NTNU_ROLE=stud --dry-run` | env beats config |
+| `--user` with no value | exit 1, message |
+| `--role nope` | exit 1, message |
+| `--forget-password` | removes keyring entry/files, exit 0 |
+| `--stop` | **only** when a tunnel you own is running |
+
+Privileged/manual (needs the account and 2FA):
+
+1. `ntnu-vpn` connects; `curl -I https://innsida.ntnu.no` works.
+2. `getent hosts <internal-name>` resolves through NTNU DNS.
+3. `ntnu-vpn --daemon` then `ntnu-vpn --stop` leaves no sshuttle processes.
+4. Reconnect after a network change does not kill an established tunnel.
+
+### Housekeeping during tests
+
+- `--dry-run` with flags persists `ROLE`/`USER_NAME`. Restore your real values
+  afterwards (`ntnu-vpn --ansatt --user <you> --dry-run`).
+- Never leave a simulated `~/.config/ntnu-vpn/password` behind: it would be
+  used by a future enabled build.
+- Do not run `--stop` while someone else's tunnel is up; it matches by route.
+
+## Style
+
+- Bash, `set -euo pipefail`, quoted expansions, arrays for lists.
+- `printf '%q'` for anything that ends up in the generated launcher.
+- One `die()` for user-facing errors, message prefixed `ntnu-vpn:`.
+- No new runtime dependencies without a roadmap entry and a fallback.
+- Keep the file readable top-to-bottom: config → helpers → parse → resolve →
+  launcher → run.
+
+## Adding an option
+
+1. Add the flag to `usage()`.
+2. Handle it in the `case` before the catch-all; validate arguments with `die`.
+3. Persist only non-secret, stable settings (see `save_config`).
+4. Update `README.md` (options table) and `CHANGELOG.md`.
+5. Add a row to the test matrix.
+6. If it crosses the sudo boundary, update `docs/ARCHITECTURE.md`.
+
+## Release process
+
+Versions are `0.x` while the interface may still move.
+
+1. Update `CHANGELOG.md` (move `Unreleased` items under the new version).
+2. `git tag -a v0.x.0 -m "v0.x.0"` and push with `git push --tags`.
+3. `gh release create v0.x.0 --generate-notes` (or paste the changelog).
+4. On GitHub, confirm the license is still detected as GPL-3.0.
+
+There are no tagged releases yet; see `CHANGELOG.md`.

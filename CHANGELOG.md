@@ -1,0 +1,54 @@
+# Changelog
+
+All notable changes to this project are documented here. Format loosely
+follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are
+`0.x` until the interface settles. There are no tagged releases yet.
+
+## [Unreleased]
+
+### Added
+
+- Documentation set: architecture, development guide, roadmap, contributing.
+- This changelog.
+
+## [0.4.0] — 2026-11-30
+
+### Changed
+
+- Relicensed from MIT to **GPL-3.0-or-later**; added SPDX headers to the
+  script and a canonical `LICENSE` file.
+
+## [0.3.0] — 2026-11-30
+
+### Changed
+
+- **Password saving disabled** (`SAVE_PASSWORD_ENABLED=0`). `--save-password`
+  now refuses and stored passwords are ignored; stale runtime copies are
+  removed. SSH prompts on the terminal as before.
+- `--forget-password` still clears any previously stored credential.
+
+## [0.2.0] — 2026-11-30
+
+### Added
+
+- `--ansatt` / `--stud` role selection, persisted in
+  `~/.config/ntnu-vpn/config`.
+- `--user NAME`, `--dry-run`, `--stop`, and pass-through of unknown flags to
+  sshuttle.
+- Password-saving implementation (keyring or mode-600 fallback, `SSH_ASKPASS`
+  delivery from a generated root launcher) — later disabled in 0.3.0.
+- `--fuck-cisco`.
+
+### Changed
+
+- Command renamed from `nt-vpn` to `ntnu-vpn`.
+- Root launcher replaces `sudo --preserve-env`, avoiding `SETENV` requirements
+  and the `secure_path` trap.
+
+## [0.1.0] — 2026-11-30
+
+### Added
+
+- Initial `nt-vpn` wrapper: routes `129.241.0.0/16` and `10.0.0.0/8` plus DNS
+  via `login.ansatt.ntnu.no`, using the uv-installed git-master sshuttle to
+  avoid the `--dns` crash (`OSError: [Errno 101] Network is unreachable`).

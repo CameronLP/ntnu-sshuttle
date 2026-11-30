@@ -206,6 +206,18 @@ The login host's key must already be known. Connect once manually
 - Idle drops: add `ServerAliveInterval 30` to `~/.ssh/config`; a
   `ControlMaster`/`ControlPersist` block also reuses one 2FA session.
 
+## Documentation
+
+| Document | Contents |
+| --- | --- |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Control flow, the sudo/askpass design, security model, ADRs |
+| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Local setup, manual test matrix, style, release process |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | Development plan: milestones, backlog, risks |
+| [CHANGELOG.md](CHANGELOG.md) | Version history |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | How to contribute |
+
+Project status: pre-release (`0.x`), no tags yet — see the roadmap.
+
 ## References
 
 - NTNU IDUN docs (sshuttle section):
