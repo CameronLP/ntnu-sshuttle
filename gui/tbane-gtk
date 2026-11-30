@@ -223,6 +223,7 @@ class Window(Adw.ApplicationWindow):
         self.user_entry = Gtk.Entry(hexpand=True)
         self.user_entry.set_text(config_value("USER_NAME", ""))
         self.user_entry.set_placeholder_text("NTNU username")
+        self.user_entry.connect("activate", self.on_connect)
 
         self.connect_btn = Gtk.Button(label="Connect")
         self.connect_btn.add_css_class("suggested-action")
@@ -303,6 +304,7 @@ class Window(Adw.ApplicationWindow):
         box.append(grid)
         box.append(buttons)
         self.set_content(box)
+        self.set_default_widget(self.connect_btn)
 
         self.refresh_status()
         GLib.timeout_add_seconds(2, self.refresh_status)
@@ -337,6 +339,8 @@ class Window(Adw.ApplicationWindow):
         )
         self.connect_btn.set_sensitive(not running and self.cli is not None)
         self.disconnect_btn.set_sensitive(running)
+        # Update the default widget so Enter does the right thing
+        self.set_default_widget(self.disconnect_btn if running else self.connect_btn)
         return GLib.SOURCE_CONTINUE
 
     def set_busy(self, busy):
@@ -579,10 +583,12 @@ class Window(Adw.ApplicationWindow):
         )
         self.sudo_pw_entry = Gtk.Entry(visibility=False, hexpand=True)
         self.sudo_pw_entry.set_input_purpose(Gtk.InputPurpose.PASSWORD)
+        self.sudo_pw_entry.connect("activate", lambda *_: dlg.choose_response("sudo"))
         dlg.set_extra_child(self.sudo_pw_entry)
         dlg.add_response("cancel", "Cancel")
         dlg.add_response("sudo", "Authenticate")
         dlg.set_response_appearance("sudo", Adw.ResponseAppearance.SUGGESTED)
+        dlg.set_default_response("sudo")
         dlg.connect(
             "response", lambda d, r: self.on_sudo_response(d, r, cmd, done)
         )
@@ -689,10 +695,12 @@ class Window(Adw.ApplicationWindow):
         )
         self.pw_entry = Gtk.Entry(visibility=False, hexpand=True)
         self.pw_entry.set_input_purpose(Gtk.InputPurpose.PASSWORD)
+        self.pw_entry.connect("activate", lambda *_: dlg.choose_response("connect"))
         dlg.set_extra_child(self.pw_entry)
         dlg.add_response("cancel", "Cancel")
         dlg.add_response("connect", "Connect")
         dlg.set_response_appearance("connect", Adw.ResponseAppearance.SUGGESTED)
+        dlg.set_default_response("connect")
         dlg.connect("response", self.on_password_response)
         dlg.present()
 

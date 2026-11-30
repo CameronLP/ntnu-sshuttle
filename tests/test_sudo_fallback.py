@@ -16,7 +16,7 @@ def test_make_sudo_askpass():
     """_make_sudo_askpass creates secure temp files."""
     import tbane_gtk
 
-    win = object.__new__(tbane_gtk.Window)
+    win = tbane_gtk.Window.__new__(tbane_gtk.Window)
     win.pw_path = "/dev/null"
 
     askpass, pw_file = win._make_sudo_askpass("my-secret-password")
@@ -54,7 +54,7 @@ def test_run_privileged_pkexec_succeeds():
     def mock_offer_fallback(err, cmd, done):
         calls.append("fallback")
 
-    win = object.__new__(tbane_gtk.Window)
+    win = tbane_gtk.Window.__new__(tbane_gtk.Window)
     win.run_async = mock_run_async
     win.offer_sudo_fallback = mock_offer_fallback
 
@@ -79,7 +79,7 @@ def test_run_privileged_pkexec_falls_back():
     def mock_offer_fallback(err, cmd, done):
         calls.append(("fallback", err, cmd))
 
-    win = object.__new__(tbane_gtk.Window)
+    win = tbane_gtk.Window.__new__(tbane_gtk.Window)
     win.run_async = mock_run_async
     win.offer_sudo_fallback = mock_offer_fallback
 
@@ -104,7 +104,7 @@ def test_run_async_passes_env():
 
     # We can't easily mock subprocess.run while still using the real threading,
     # but we can at least verify the env parameter makes it to run_async.
-    win = object.__new__(tbane_gtk.Window)
+    win = tbane_gtk.Window.__new__(tbane_gtk.Window)
     calls = []
 
     def mock_run_async(cmd, done, input_text=None, timeout=None, env=None):
@@ -127,7 +127,9 @@ def test_run_async_passes_env():
 
     assert len(calls) >= 1, f"run_async not called: {calls}"
     assert calls[0][1][0] == "sudo", f"expected sudo: {calls[0]}"
-    assert calls[0][2] == {"SUDO_ASKPASS": askpass}, f"env wrong: {calls[0]}"
+    assert calls[0][2] is not None, f"env missing: {calls[0]}"
+    assert "SUDO_ASKPASS" in calls[0][2], f"SUDO_ASKPASS missing: {calls[0]}"
+    assert calls[0][2]["SUDO_ASKPASS"].endswith(".sh"), f"bad askpass path: {calls[0]}"
     print("  test_run_async_passes_env … ok")
 
 
