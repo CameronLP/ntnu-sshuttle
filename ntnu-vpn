@@ -26,7 +26,7 @@ CONFIG_DIR=${XDG_CONFIG_HOME:-$HOME/.config}/ntnu-vpn
 CONFIG_FILE=$CONFIG_DIR/config
 PASSWORD_FILE=$CONFIG_DIR/password
 ASKPASS_FILE=$CONFIG_DIR/askpass
-RUNTIME_PW=${XDG_RUNTIME_DIR:-/tmp}/ntnu-vpn-$UID.pw
+RUNTIME_PW=${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/ntnu-vpn-$UID.pw
 
 DNS=${NTNU_DNS:-129.241.0.200}
 LLM_HOST=${NTNU_LLM_HOST:-llm.hpc.ntnu.no}
@@ -142,9 +142,17 @@ valid_cidr() {
 }
 
 resolve4() {
+    # Portable: getent (Linux), dig / host (macOS, BSDs).
     local ip
-    ip=$(getent ahostsv4 "$1" 2>/dev/null | awk 'NR==1{print $1}') || true
-    [[ -n $ip ]] || return 1
+    if command -v getent >/dev/null 2>&1; then
+        ip=$(getent ahostsv4 "$1" 2>/dev/null | awk 'NR==1{print $1}')
+    elif command -v dig >/dev/null 2>&1; then
+        ip=$(dig +short "$1" A 2>/dev/null |
+            awk '$1 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ {print $1; exit}')
+    elif command -v host >/dev/null 2>&1; then
+        ip=$(host "$1" 2>/dev/null | awk '/has address/ {print $4; exit}')
+    fi
+    [[ -n ${ip:-} ]] || return 1
     printf '%s' "$ip"
 }
 
@@ -216,10 +224,17 @@ prompt_password() {
 
 # Warn when the local LAN lives inside 10.0.0.0/8 while we route it.
 warn_lan_overlap() {
-    command -v ip >/dev/null 2>&1 || return 0
     local src route ex found
-    src=$(ip -4 route show default 2>/dev/null |
-        awk '{for (i = 1; i < NF; i++) if ($i == "src") {print $(i + 1); exit}}')
+    if command -v ip >/dev/null 2>&1; then
+        # Linux: the default route's source address.
+        src=$(ip -4 route show default 2>/dev/null |
+            awk '{for (i = 1; i < NF; i++) if ($i == "src") {print $(i + 1); exit}}')
+    elif command -v route >/dev/null 2>&1; then
+        # macOS/BSD: the default gateway.
+        src=$(route -n get default 2>/dev/null | awk '/gateway:/ {print $2; exit}')
+    else
+        return 0
+    fi
     [[ -n $src ]] || return 0
     [[ $src == 10.* ]] || return 0
     for route in "${ROUTES[@]}"; do

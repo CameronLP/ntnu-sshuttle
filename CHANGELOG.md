@@ -8,6 +8,10 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are
 
 ### Added
 
+- **macOS support in the CLI** (untested on hardware, see M6): name
+  resolution falls back to `dig`/`host` when `getent` is missing, session
+  files use `$TMPDIR`, and the local-`10.x` warning uses `route` when `ip`
+  is unavailable. Profiles `llm`/`vscode`/`ssh` need no tunnelled DNS.
 - **GNOME front-end** (`gui/ntnu-vpn-gtk`, GTK4/libadwaita): connect and
   disconnect with `pkexec`, profile/role pickers, per-connection password
   prompt, status polling and notifications. Optional polkit policy included.

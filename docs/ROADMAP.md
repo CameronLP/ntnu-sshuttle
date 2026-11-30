@@ -152,6 +152,17 @@ Goal: point-and-click for colleagues who don't want a terminal.
       host-spawn workaround for sshuttle's firewall rules)
 - [ ] Status from the CLI (`--status --json`) instead of `pgrep` guessing
 
+### M6 — macOS support (started)
+
+The CLI is written portably (Bash 3.2 compatible, `dig`/`host` fallbacks for
+name resolution, `$TMPDIR`, `route`-based LAN warning). What is left:
+
+- [ ] Verify on real Apple hardware: sshuttle `pf` method, `sudo` flow, all
+      profiles; especially `--dns` behaviour for `full`/`web`
+- [ ] Homebrew formula/tap (needs the repo public)
+- [ ] Optional: small SwiftUI menu-bar app driving the same CLI (same thin
+      front-end pattern as the GTK app)
+
 ## How to contribute
 
 See [CONTRIBUTING](../CONTRIBUTING.md). Small PRs, one concern each; update

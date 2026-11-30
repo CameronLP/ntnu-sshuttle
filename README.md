@@ -272,6 +272,38 @@ everything else stays in the auditable CLI. Requirements, the optional
 polkit policy, security notes and the cross-platform status:
 [gui/README.md](gui/README.md).
 
+## macOS
+
+The CLI itself is portable — same script, same profiles — because sshuttle
+switches to the macOS `pf` firewall method automatically. The GNOME front-end
+is Linux-only, but the terminal workflow is identical:
+
+```bash
+# sshuttle from git master (recommended: has the --dns crash fix)
+uv tool install --force git+https://github.com/sshuttle/sshuttle
+
+# or from Homebrew (released 2.0.0; still has the old --dns crash)
+brew install sshuttle
+
+git clone <this-repo> && ln -s "$PWD/ntnu-vpn" ~/bin/ntnu-vpn   # or your PATH dir
+ntnu-vpn --profile llm        # or vscode / ssh / full
+```
+
+Notes for macOS:
+
+- `sudo` prompts in the terminal; there is no `pkexec` (that is a GUI/Linux
+  concern only).
+- Prefer the `llm`, `vscode` and `ssh` profiles: they resolve names with
+  `dig`/`host` and skip `--dns` entirely. `full` and `web` rely on `--dns`
+  through sshuttle's `pf` method, which needs verification on a real Mac —
+  if it misbehaves, use the other profiles and report it.
+- The wrapper uses `$TMPDIR` for its session files on macOS (no
+  `XDG_RUNTIME_DIR`), and warns about local `10.x` networks via
+  `route -n get default`.
+- Not yet verified on Apple hardware — see `docs/ROADMAP.md` (M6) for the
+  checklist. The Homebrew formula and a possible menu-bar front-end are
+  planned there too.
+
 ## Documentation
 
 | Document | Contents |
