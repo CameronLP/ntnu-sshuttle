@@ -52,9 +52,13 @@ sed "s|^Exec=.*|Exec=$PWD/gui/ntnu-vpn-gtk|" \
 1. **Connect** opens a password dialog. The password is written to
    `$XDG_RUNTIME_DIR/ntnu-vpn-gtk-$UID.pw` (mode 600, tmpfs, gone at logout).
 2. The app runs
-   `pkexec ntnu-vpn --profile P --role R --pw-file <file> --daemon`.
+   `pkexec ntnu-vpn --profile P --role R --user U --pw-file <file> --daemon`.
+   The **username** comes from the entry in the window (prefilled from the
+   config), so the local and NTNU usernames need not match.
    - `pkexec` shows GNOME's native admin dialog (polkit), because sshuttle
-     needs root for firewall rules.
+     needs root for firewall rules. Under pkexec the CLI runs as root, so it
+     reads `SUDO_USER` to relocate to *your* config and find *your*
+     sshuttle — no root-owned copies of your settings are created.
    - `--pw-file` makes the CLI point `SSH_ASKPASS` at the session file for
      this run only — nothing is stored, unlike the disabled keyring saving.
    - `--daemon` backgrounds sshuttle; the app returns immediately.

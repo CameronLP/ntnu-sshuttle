@@ -22,6 +22,15 @@
 # decides which destinations go through the tunnel.
 set -euo pipefail
 
+# Under pkexec (the GUI) or a plain "sudo ntnu-vpn", HOME/USER point at root
+# while the invoking user is in SUDO_USER. Redirect HOME so config, username
+# default and sshuttle discovery match the invoking user's setup. pkexec is
+# Linux-only, so getent is safe here.
+if [[ -n ${SUDO_USER:-} && $(id -un) == root ]] && command -v getent >/dev/null 2>&1; then
+    invoke_home=$(getent passwd "$SUDO_USER" 2>/dev/null | awk -F: 'NR==1{print $6}')
+    [[ -n ${invoke_home:-} && -d $invoke_home ]] && HOME=$invoke_home
+fi
+
 CONFIG_DIR=${XDG_CONFIG_HOME:-$HOME/.config}/ntnu-vpn
 CONFIG_FILE=$CONFIG_DIR/config
 PASSWORD_FILE=$CONFIG_DIR/password

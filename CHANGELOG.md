@@ -6,15 +6,25 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are
 
 ## [Unreleased]
 
+### Added
+
+- GUI: **username entry** in the window (prefilled from the config, passed
+  as `--user`), shown in the password dialog — local and NTNU usernames no
+  longer need to match.
+- Desktop entry and SVG icon for the GUI (`gui/*.desktop`,
+  `gui/*.svg`), with per-user install instructions in `gui/README.md`.
+
+### Fixed
+
+- **pkexec/GUI connections failed**: running as root under pkexec, `HOME`
+  pointed at `/root`, so the CLI read root's (empty) config, defaulted the
+  username to `root`, and could not find the user-installed sshuttle. The
+  CLI now relocates to the invoking user's home via `SUDO_USER`.
+
 ### Changed
 
 - GUI status polling uses the CLI's `--status` (exact PID from the daemon
   pidfile) instead of `pgrep`; the status line is shown in the window.
-
-### Added
-
-- Desktop entry and SVG icon for the GUI (`gui/*.desktop`,
-  `gui/*.svg`), with per-user install instructions in `gui/README.md`.
 
 ## [0.5.0] — 2026-11-30
 
