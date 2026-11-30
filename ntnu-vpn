@@ -239,10 +239,10 @@ warn_lan_overlap() {
     fi
     [[ -n $src ]] || return 0
     [[ $src == 10.* ]] || return 0
-    for route in "${ROUTES[@]}"; do
+    for route in ${ROUTES[@]+"${ROUTES[@]}"}; do
         [[ $route == 10.0.0.0/8 ]] || continue
         found=0
-        for ex in "${EXCLUDES[@]}"; do
+        for ex in ${EXCLUDES[@]+"${EXCLUDES[@]}"}; do
             [[ $ex == 10.* ]] && found=1
         done
         if ((!found)); then
@@ -423,8 +423,9 @@ case $PROFILE in
     *) die "unknown profile '$PROFILE'" ;;
 esac
 
-# Extra routes from config/flags, without duplicates.
-for route in "${EXTRA_ROUTES[@]}"; do
+# Extra routes from config/flags, without duplicates. Bash 3.2 (macOS)
+# treats empty-array expansion as unbound under `set -u`, hence the guards.
+for route in ${EXTRA_ROUTES[@]+"${EXTRA_ROUTES[@]}"}; do
     skip=0
     for existing in ${ROUTES[@]+"${ROUTES[@]}"}; do
         [[ $existing == "$route" ]] && skip=1
@@ -444,7 +445,7 @@ if ((USE_DNS)); then
     SSHUTTLE_OPTS+=(--dns --to-ns "$DNS")
 fi
 SSHUTTLE_OPTS+=("${ROUTES[@]}")
-for exclude in "${EXCLUDES[@]}"; do
+for exclude in ${EXCLUDES[@]+"${EXCLUDES[@]}"}; do
     SSHUTTLE_OPTS+=(-x "$exclude")
 done
 
