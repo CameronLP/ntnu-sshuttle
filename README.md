@@ -80,6 +80,12 @@ persists too. Environment variables override the config, flags override both:
 
 ## Saving the password
 
+> **Disabled for now.** `--save-password` refuses and stored passwords are
+> ignored, so ssh prompts you normally. The rest of this section documents the
+> mechanism for when it is re-enabled (`SAVE_PASSWORD_ENABLED=1` in the
+> script). `--forget-password` still works, so you can remove anything stored
+> earlier.
+
 Normally ssh asks for your NTNU password on every new connection. To store it:
 
 ```bash
@@ -116,8 +122,8 @@ started by root via `sudo` and cannot read your keyring. `--stop` and
 | `--ansatt` / `--stud` | select login host (persisted) |
 | `--role ansatt\|stud` | same, explicit form |
 | `--user NAME` | NTNU username (persisted) |
-| `--save-password` | store password in keyring, then connect |
-| `--forget-password` | remove stored password |
+| `--save-password` | **disabled for now** — refuses and does not store |
+| `--forget-password` | remove a stored password (still works) |
 | `--no-password` | ignore stored password this run |
 | `--stop` | stop a running tunnel |
 | `--dry-run` | print the command that would run |
@@ -130,10 +136,10 @@ started by root via `sudo` and cannot read your keyring. `--stop` and
 | Path | Purpose |
 | --- | --- |
 | `~/.config/ntnu-vpn/config` | persisted `ROLE` and `USER_NAME` |
-| `~/.config/ntnu-vpn/password` | plaintext fallback only (mode 600) |
-| `~/.config/ntnu-vpn/askpass` | generated ssh askpass helper |
+| `~/.config/ntnu-vpn/password` | plaintext fallback only (mode 600), unused while disabled |
+| `~/.config/ntnu-vpn/askpass` | generated ssh askpass helper (only when enabled) |
 | `~/.config/ntnu-vpn/run` | generated root launcher (paths only, no secret) |
-| `$XDG_RUNTIME_DIR/ntnu-vpn-$UID.pw` | runtime password copy (mode 600) |
+| `$XDG_RUNTIME_DIR/ntnu-vpn-$UID.pw` | runtime password copy (mode 600), only when enabled |
 
 ## How it works
 
@@ -146,8 +152,9 @@ started by root via `sudo` and cannot read your keyring. `--stop` and
 3. sshuttle opens an SSH connection to the login host and installs firewall
    rules that send `129.241.0.0/16` and `10.0.0.0/8` plus DNS (via
    `--to-ns 129.241.0.200`) through it.
-4. With `--dns`, ssh needs the password without a tty, so the launcher points
-   `SSH_ASKPASS` at the generated helper, which reads the runtime copy.
+4. With `--dns`, ssh needs the password without a tty. When password saving is
+   enabled, the launcher points `SSH_ASKPASS` at the generated helper, which
+   reads the runtime copy; otherwise ssh prompts on the terminal as usual.
 
 ## Verify
 

@@ -31,7 +31,10 @@ DNS=${NTNU_DNS:-129.241.0.200}
 ROLE=ansatt
 LOGIN_USER=${USER:-$(id -un)}
 LOGIN_OVERRIDE=${NTNU_LOGIN:-}
-USE_STORED=1
+# Password saving is disabled for now: stored passwords are ignored and
+# --save-password refuses. Flip to 1 to re-enable the keyring/askpass code.
+SAVE_PASSWORD_ENABLED=0
+USE_STORED=$SAVE_PASSWORD_ENABLED
 PERSIST=0
 DRY_RUN=0
 SSHUTTLE_ARGS=()
@@ -54,8 +57,8 @@ Role (remembered in ~/.config/ntnu-vpn/config):
   --user NAME            NTNU username (default: $USER)
 
 Password:
-  --save-password        prompt once, store in the system keyring, connect
-  --forget-password      delete the stored password
+  --save-password        disabled for now (see README)
+  --forget-password      delete a stored password
   --no-password          ignore any stored password; type it when asked
 
 Other:
@@ -190,6 +193,9 @@ while (($#)); do
             shift 2
             ;;
         --save-password)
+            if ((!SAVE_PASSWORD_ENABLED)); then
+                die "--save-password is disabled for now; run plain 'ntnu-vpn' and ssh will prompt you"
+            fi
             pw=$(prompt_password)
             password_store "$pw"
             unset pw
@@ -271,6 +277,12 @@ EOF
 fi
 
 # --- password via ssh askpass ---------------------------------------------
+# Password saving is disabled for now; clear any runtime copy left by an
+# earlier enabled build so it cannot sit in tmpfs unused.
+if ((!SAVE_PASSWORD_ENABLED)); then
+    rm -f "$RUNTIME_PW"
+fi
+
 PW=
 PW_RUNTIME_FILE=
 if ((USE_STORED)); then
