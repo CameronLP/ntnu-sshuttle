@@ -24,7 +24,7 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
 APP_ID = "io.github.cameronlp.tbane"
 APP_NAME = "T-bane"
@@ -34,42 +34,20 @@ TUNNEL_PATTERN = r"sshuttle.*-r .*@login\.(ansatt|stud)\.ntnu\.no"
 REPO_URL = "https://github.com/CameronLP/t-bane"
 ISSUES_URL = "https://github.com/CameronLP/t-bane/issues"
 SSHUTTLE_URL = "https://github.com/sshuttle/sshuttle"
-SSHUTTLE_DOCS_URL = "https://sshuttle.readthedocs.io/"
 NTNU_DOCS_URL = (
     "https://www.hpc.ntnu.no/idun/documentation/"
     "ai-coding-assistant-and-large-language-models-llms-on-idun/"
 )
 LICENSE_URL = "https://www.gnu.org/licenses/gpl-3.0.html"
 
-ABOUT_TEXT = (
-    "{app} rides an SSH tunnel to NTNU's network: it drives the "
-    "<tt>tbane</tt> CLI, which routes destinations with "
-    "<a href='{sshuttle}'>sshuttle</a>. The window is cosmetic; the "
-    "tunnel is sshuttle.\n\n"
-    "<b>Credits</b>\n"
-    "• <a href='{repo}'>t-bane</a> — this project (GPL-3.0-or-later), "
-    "by Cameron L. Penne\n"
-    "• <a href='{sshuttle}'>sshuttle</a> — “a transparent proxy server "
-    "over SSH” — the actual tunnel, by Brian May and contributors "
-    "(<a href='{docs}'>documentation</a>)\n"
-    "• <a href='{ntu}'>NTNU HPC documentation</a> — where the sshuttle "
-    "approach to NTNU's network is documented\n"
-    "• GNOME, GTK and libadwaita\n\n"
-    "<b>Disclaimer</b>\n"
-    "This is an unofficial, personal tool. It is not affiliated with, "
-    "recommended or endorsed by the Norwegian University of Science and "
-    "Technology (NTNU), Sikt, or Cisco. It merely automates using SSH — "
-    "with your own NTNU account — to reach NTNU's network. Your use of "
-    "NTNU's systems remains subject to NTNU's rules for IT use. There is "
-    "no warranty; the program is provided under the "
-    "<a href='{license}'>GNU GPL v3 or later</a>."
-).format(
-    app=APP_NAME,
-    repo=REPO_URL,
-    sshuttle=SSHUTTLE_URL,
-    docs=SSHUTTLE_DOCS_URL,
-    ntu=NTNU_DOCS_URL,
-    license=LICENSE_URL,
+# Shown in the About dialog under the description.
+ABOUT_COMMENTS = (
+    "A GNOME front-end for the tbane CLI, which reaches NTNU's network "
+    "over SSH with sshuttle (github.com/sshuttle/sshuttle) — the "
+    "approach documented by NTNU's HPC docs "
+    "(hpc.ntnu.no/idun/documentation). Unofficial personal tool: not "
+    "affiliated with NTNU, Sikt or Cisco; your use of NTNU systems "
+    "remains subject to NTNU's IT rules. No warranty."
 )
 
 
@@ -211,12 +189,20 @@ class Window(Adw.ApplicationWindow):
         report_action = Gio.SimpleAction.new("report", None)
         report_action.connect("activate", lambda *_: self.open_uri(ISSUES_URL))
         self.add_action(report_action)
+        copy_status_action = Gio.SimpleAction.new("copy-status", None)
+        copy_status_action.connect("activate", self.copy_status)
+        self.add_action(copy_status_action)
+
         menu = Gio.Menu()
-        menu.append("About " + APP_NAME, "win.about")
-        menu.append("Report an issue", "win.report")
+        menu.append("Copy tunnel status", "win.copy-status")
+        about_section = Gio.Menu()
+        about_section.append("About " + APP_NAME, "win.about")
+        about_section.append("Report an Issue", "win.report")
+        menu.append_section(None, about_section)
         menu_btn = Gtk.MenuButton(
             icon_name="open-menu-symbolic", menu_model=menu
         )
+        menu_btn.set_tooltip_text("Main menu")
 
         header = Adw.HeaderBar()
         header.pack_end(menu_btn)
@@ -289,30 +275,51 @@ class Window(Adw.ApplicationWindow):
         return True
 
     def show_about(self, *_):
-        version = f"{APP_NAME} (version unknown)"
+        """The native GNOME about dialog: icon, name, version, credits, links."""
+        version = ""
         if self.cli:
             try:
                 proc = subprocess.run(
                     [self.cli, "--version"],
                     capture_output=True, text=True, check=False, timeout=5,
                 )
-                if proc.stdout.strip():
-                    version = proc.stdout.strip()
+                version = proc.stdout.strip().split()[-1]
             except (OSError, subprocess.TimeoutExpired):
                 pass
-        label = Gtk.Label(use_markup=True, wrap=True, selectable=True,
-                          xalign=0, valign=Gtk.Align.START,
-                          margin_top=18, margin_bottom=18,
-                          margin_start=18, margin_end=18)
-        label.set_markup(f"<b>{version}</b>\n\n{ABOUT_TEXT}")
-        label.connect("activate-link", lambda _l, uri: self.open_uri(uri))
-        label.set_max_width_chars(52)
-        scrolled = Gtk.ScrolledWindow()
-        scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        scrolled.set_max_content_height(420)
-        scrolled.set_child(label)
-        dlg = Adw.Dialog(title="About " + APP_NAME, child=scrolled)
+
+        # Show our branded icon when it is installed; otherwise fall back
+        # to a stock network icon rather than an empty image.
+        icon = "network-vpn-symbolic"
+        try:
+            display = Gdk.Display.get_default()
+            theme = Gtk.IconTheme.get_for_display(display)
+            if theme.lookup_icon(APP_ID, 64, Gtk.IconLookupFlags(0), 1):
+                icon = APP_ID
+        except Exception:  # icon themes differ across versions
+            pass
+
+        dlg = Adw.AboutDialog(
+            application_name=APP_NAME,
+            application_icon=icon,
+            version=version or None,
+            comments=ABOUT_COMMENTS,
+            developer_name="Cameron L. Penne",
+            developers=["Cameron L. Penne"],
+            copyright="Copyright © 2026 Cameron L. Penne",
+            license_type=Gtk.License.GPL_3_0,
+            website=REPO_URL,
+            website_label="t-bane on GitHub",
+            issue_url=ISSUES_URL,
+            support_url=NTNU_DOCS_URL,
+        )
         dlg.present(self)
+
+    def copy_status(self, *_):
+        _, detail = self.tunnel_state()
+        self.get_clipboard().set_text(
+            detail or "tbane: tunnel DOWN (no further details)"
+        )
+        self.notify("Status copied", "The tunnel status line is on the clipboard.")
 
     def run_async(self, cmd, done, input_text=None, timeout=None):
         """Run cmd off the UI thread; call done(code, stdout, stderr).
