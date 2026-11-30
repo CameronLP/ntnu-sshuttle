@@ -30,6 +30,7 @@ APP_ID = "io.github.cameronlp.tbane"
 APP_NAME = "T-bane"
 PROFILES = ["full", "web", "ssh", "llm", "vscode", "custom"]
 ROLES = ["ansatt", "stud"]
+STYLES = [("Follow System", "auto"), ("Light", "light"), ("Dark", "dark")]
 TUNNEL_PATTERN = r"sshuttle.*-r .*@login\.(ansatt|stud)\.ntnu\.no"
 REPO_URL = "https://github.com/CameronLP/t-bane"
 ISSUES_URL = "https://github.com/CameronLP/t-bane/issues"
@@ -193,8 +194,26 @@ class Window(Adw.ApplicationWindow):
         copy_status_action.connect("activate", self.copy_status)
         self.add_action(copy_status_action)
 
+        saved_style = config_value("STYLE", "auto")
+        self.apply_style(saved_style)
+        style_action = Gio.SimpleAction.new_stateful(
+            "color-scheme", GLib.VariantType.new("s"),
+            GLib.Variant.new_string(saved_style),
+        )
+        style_action.connect("change-state", self.on_style_change)
+        self.add_action(style_action)
+
+        style_menu = Gio.Menu()
+        for label, name in STYLES:
+            item = Gio.MenuItem.new(label, None)
+            item.set_action_and_target_value(
+                "win.color-scheme", GLib.Variant.new_string(name)
+            )
+            item.set_attribute_value("role", GLib.Variant.new_string("radio"))
+            style_menu.append_item(item)
         menu = Gio.Menu()
         menu.append("Copy tunnel status", "win.copy-status")
+        menu.append_submenu("Appearance", style_menu)
         about_section = Gio.Menu()
         about_section.append("About " + APP_NAME, "win.about")
         about_section.append("Report an Issue", "win.report")
@@ -274,8 +293,8 @@ class Window(Adw.ApplicationWindow):
         Gtk.UriLauncher(uri=uri).launch(self, None, None)
         return True
 
-    def show_about(self, *_):
-        """The native GNOME about dialog: icon, name, version, credits, links."""
+    def build_about(self):
+        """Construct the About dialog (call show_about to present it)."""
         version = ""
         if self.cli:
             try:
@@ -283,8 +302,10 @@ class Window(Adw.ApplicationWindow):
                     [self.cli, "--version"],
                     capture_output=True, text=True, check=False, timeout=5,
                 )
-                version = proc.stdout.strip().split()[-1]
-            except (OSError, subprocess.TimeoutExpired):
+                parts = proc.stdout.strip().split()
+                if parts:
+                    version = parts[-1]
+            except (OSError, subprocess.TimeoutExpired, IndexError):
                 pass
 
         # Show our branded icon when it is installed; otherwise fall back
@@ -295,10 +316,10 @@ class Window(Adw.ApplicationWindow):
             theme = Gtk.IconTheme.get_for_display(display)
             if theme.lookup_icon(APP_ID, 64, Gtk.IconLookupFlags(0), 1):
                 icon = APP_ID
-        except Exception:  # icon themes differ across versions
+        except Exception:  # icon theme APIs differ across GTK versions
             pass
 
-        dlg = Adw.AboutDialog(
+        return Adw.AboutDialog(
             application_name=APP_NAME,
             application_icon=icon,
             version=version or None,
@@ -308,11 +329,13 @@ class Window(Adw.ApplicationWindow):
             copyright="Copyright © 2026 Cameron L. Penne",
             license_type=Gtk.License.GPL_3_0,
             website=REPO_URL,
-            website_label="t-bane on GitHub",
             issue_url=ISSUES_URL,
             support_url=NTNU_DOCS_URL,
         )
-        dlg.present(self)
+
+    def show_about(self, *_):
+        """The native GNOME about dialog: icon, name, version, credits, links."""
+        self.build_about().present(self)
 
     def copy_status(self, *_):
         _, detail = self.tunnel_state()
@@ -320,6 +343,52 @@ class Window(Adw.ApplicationWindow):
             detail or "tbane: tunnel DOWN (no further details)"
         )
         self.notify("Status copied", "The tunnel status line is on the clipboard.")
+
+    # --- appearance -----------------------------------------------------------
+    def apply_style(self, scheme):
+        schemes = {
+            "auto": Adw.ColorScheme.DEFAULT,
+            "light": Adw.ColorScheme.FORCE_LIGHT,
+            "dark": Adw.ColorScheme.FORCE_DARK,
+        }
+        try:
+            Adw.StyleManager.get_default().set_color_scheme(
+                schemes.get(scheme, Adw.ColorScheme.DEFAULT)
+            )
+        except Exception:
+            pass
+
+    def on_style_change(self, action, value):
+        scheme = value.get_string()
+        action.set_state(value)
+        self.apply_style(scheme)
+        self.save_style(scheme)
+
+    def save_style(self, scheme):
+        """Persist STYLE= in the config, preserving the other keys."""
+        path = os.path.join(
+            os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")),
+            "tbane",
+            "config",
+        )
+        lines = []
+        try:
+            with open(path, encoding="utf-8") as fh:
+                lines = fh.readlines()
+        except OSError:
+            pass
+        for i, line in enumerate(lines):
+            if line.startswith("STYLE="):
+                lines[i] = f"STYLE={scheme}\n"
+                break
+        else:
+            lines.append(f"STYLE={scheme}\n")
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.writelines(lines)
+        except OSError:
+            pass
 
     def run_async(self, cmd, done, input_text=None, timeout=None):
         """Run cmd off the UI thread; call done(code, stdout, stderr).

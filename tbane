@@ -54,6 +54,8 @@ ROLE=ansatt
 LOGIN_USER=${USER:-$(id -un)}
 LOGIN_OVERRIDE=${TBANE_LOGIN:-}
 PROFILE=full
+# GUI-only setting (appearance); the CLI preserves it untouched.
+STYLE=auto
 EXTRA_ROUTES=()
 EXCLUDES=()
 # Password saving is disabled for now: stored passwords are ignored and
@@ -131,6 +133,7 @@ load_config() {
             ROLE) ROLE=$val ;;
             USER_NAME) LOGIN_USER=$val ;;
             PROFILE) PROFILE=$val ;;
+            STYLE) STYLE=$val ;;
             ROUTES)
                 EXTRA_ROUTES=()
                 if [[ -n $val ]]; then
@@ -154,9 +157,10 @@ save_config() {
     chmod 700 "$CONFIG_DIR"
     printf 'ROLE=%s\nUSER_NAME=%s\nPROFILE=%s\n' \
         "$ROLE" "$LOGIN_USER" "$PROFILE" >"$CONFIG_FILE"
-    printf 'ROUTES=%s\nEXCLUDE=%s\n' \
+    printf 'ROUTES=%s\nEXCLUDE=%s\nSTYLE=%s\n' \
         "$(IFS=,; echo "${EXTRA_ROUTES[*]:-}")" \
-        "$(IFS=,; echo "${EXCLUDES[*]:-}")" >>"$CONFIG_FILE"
+        "$(IFS=,; echo "${EXCLUDES[*]:-}")" \
+        "$STYLE" >>"$CONFIG_FILE"
     chmod 600 "$CONFIG_FILE"
 }
 
