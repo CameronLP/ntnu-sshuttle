@@ -8,10 +8,15 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are
 
 ### Added
 
-- **macOS support in the CLI** (untested on hardware, see M6): name
+- **macOS support in the CLI**: name
   resolution falls back to `dig`/`host` when `getent` is missing, session
   files use `$TMPDIR`, and the local-`10.x` warning uses `route` when `ip`
   is unavailable. Profiles `llm`/`vscode`/`ssh` need no tunnelled DNS.
+- **Test suite and CI**: `tests/check.sh` (42 portable, unprivileged
+  checks with an isolated config and a fake sshuttle) runs on
+  `ubuntu-latest` and `macos-latest`, plus `shellcheck`. Found and fixed a
+  bash 3.2 incompatibility (empty-array expansion under `set -u`) and
+  restored the `--role` flag lost in the profiles rewrite.
 - **GNOME front-end** (`gui/ntnu-vpn-gtk`, GTK4/libadwaita): connect and
   disconnect with `pkexec`, profile/role pickers, per-connection password
   prompt, status polling and notifications. Optional polkit policy included.

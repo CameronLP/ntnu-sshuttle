@@ -39,8 +39,9 @@ root.
 
 Goal: confidence without root.
 
-- [ ] `shellcheck` clean and wired into CI (GitHub Actions)
-- [ ] Automated tests for argument/config parsing (Bats or plain Bash)
+- [x] `shellcheck` clean and wired into CI (GitHub Actions)
+- [x] Automated tests for argument/config parsing (`tests/check.sh`, 42
+      checks, run in CI on Linux **and** macOS)
 - [ ] `ntnu-vpn --status`: tunnel up/down, host, uptime (no `pkill` guessing)
 - [ ] Replace `--stop`'s `pkill -f` with a PID file written by the launcher,
       falling back to the pattern only if needed
@@ -157,6 +158,8 @@ Goal: point-and-click for colleagues who don't want a terminal.
 The CLI is written portably (Bash 3.2 compatible, `dig`/`host` fallbacks for
 name resolution, `$TMPDIR`, `route`-based LAN warning). What is left:
 
+- [x] CI passes on macOS runners (bash 3.2): caught and fixed the
+      empty-array/`set -u` incompatibility
 - [ ] Verify on real Apple hardware: sshuttle `pf` method, `sudo` flow, all
       profiles; especially `--dns` behaviour for `full`/`web`
 - [ ] Homebrew formula/tap (needs the repo public)

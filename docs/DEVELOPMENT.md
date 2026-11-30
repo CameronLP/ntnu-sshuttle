@@ -122,6 +122,10 @@ page flip, disconnect. Do not test while someone else's tunnel is up.
 ## Style
 
 - Bash, `set -euo pipefail`, quoted expansions, arrays for lists.
+- **macOS ships bash 3.2**: expanding an empty array under `set -u` is an
+  "unbound variable" error there (bash 4.4+ is fine). Guard every array that
+  can be empty with `${arr[@]+"${arr[@]}"}`. CI on macOS runners enforces
+  this; `tests/check.sh` catches it locally.
 - `printf '%q'` for anything that ends up in the generated launcher.
 - One `die()` for user-facing errors, message prefixed `ntnu-vpn:`.
 - No new runtime dependencies without a roadmap entry and a fallback.
