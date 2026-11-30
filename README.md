@@ -72,10 +72,12 @@ are tunneled; everything else always goes direct. Presets for the common
 | `web` | `129.241.0.0/16` | yes | browser and apps to NTNU web/intranet, without the 10.x ranges |
 | `ssh` | `129.241.0.0/16` | no | SSH/SFTP to NTNU hosts (most names resolve via public DNS) |
 | `llm` | `llm.hpc.ntnu.no` resolved to a `/32` at runtime | no | VS Code / OpenCode / Claude Code against the IDUN LLM API — the smallest possible tunnel |
+| `vscode` | LLM API **+** your login host, each as a `/32` | no | the editor workflow: AI extensions *and* Remote-SSH, nothing else |
 | `custom` | only `--route`/`ROUTES` | no | your own list, nothing else |
 
 ```bash
 ntnu-vpn --profile llm             # LLM work from an editor; tunnel invisible to the rest
+ntnu-vpn --profile vscode          # editor + Remote-SSH to the login host
 ntnu-vpn --profile web             # intranet afternoon
 ntnu-vpn --profile full            # back to everything
 ```

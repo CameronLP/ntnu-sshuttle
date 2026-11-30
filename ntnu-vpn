@@ -63,6 +63,7 @@ Profiles (what goes through the tunnel; remembered):
   --profile web            NTNU 129.241.0.0/16 + DNS (intranet, browser)
   --profile ssh            NTNU 129.241.0.0/16 only (names resolve publicly)
   --profile llm            only the IDUN LLM API host ($LLM_HOST)
+  --profile vscode         LLM API + your login host (AI extensions, Remote-SSH)
   --profile custom         only the routes from --route / ROUTES
 
 Routes:
@@ -247,8 +248,8 @@ while (($#)); do
             ;;
         --profile)
             case ${2:-} in
-                full | web | ssh | llm | custom) PROFILE=$2 ;;
-                *) die "unknown profile '${2:-}' (full, web, ssh, llm, custom)" ;;
+                full | web | ssh | llm | vscode | custom) PROFILE=$2 ;;
+                *) die "unknown profile '${2:-}' (full, web, ssh, llm, vscode, custom)" ;;
             esac
             PERSIST=1
             shift 2
@@ -363,6 +364,23 @@ case $PROFILE in
         llm_ip=$(resolve4 "$LLM_HOST") ||
             die "could not resolve $LLM_HOST — check your connection, or use --profile full"
         ROUTES=("$llm_ip/32")
+        USE_DNS=0
+        ;;
+    vscode)
+        # AI extensions hit the LLM API; Remote-SSH hits the login host
+        # (honour NTNU_LOGIN overrides). Both resolve via public DNS, so
+        # no tunnelled DNS is needed.
+        login_host=${LOGIN#*@}
+        ips=""
+        for host in "$LLM_HOST" "$login_host"; do
+            ip=$(resolve4 "$host") ||
+                die "could not resolve $host — check your connection, or use --profile full"
+            [[ " $ips " == *" $ip "* ]] || ips="$ips $ip "
+        done
+        ROUTES=()
+        for ip in $ips; do
+            ROUTES+=("$ip/32")
+        done
         USE_DNS=0
         ;;
     custom)

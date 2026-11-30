@@ -46,8 +46,8 @@ Goal: confidence without root.
       falling back to the pattern only if needed
 - [x] Configurable routes: `--route CIDR` (repeatable) and config `ROUTES=`
 - [x] `--exclude CIDR` passthrough; auto-detect a local `10.x` LAN and warn
-- [x] Profiles (`full`/`web`/`ssh`/`llm`/`custom`) for common remote-work
-      workflows
+- [x] Profiles (`full`/`web`/`ssh`/`llm`/`vscode`/`custom`) for common
+      remote-work workflows
 - [ ] Validate `--user`/host input (no whitespace, no shell metacharacters)
 - [ ] Man page (`ntnu-vpn.1`) generated from `usage()` or hand-written
 - [ ] `--version` (currently absent)

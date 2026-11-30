@@ -61,7 +61,7 @@ choosing the right sshuttle binary, and crossing the `sudo` boundary safely.
 | --- | --- |
 | Argument parser | Flags above; anything unknown is passed to sshuttle |
 | Config store (`config`) | `ROLE`, `USER_NAME`, `PROFILE`, `ROUTES`, `EXCLUDE`; plain `KEY=VALUE` lines |
-| Profile resolver | Maps profile name to routes + DNS choice; `llm` resolves `llm.hpc.ntnu.no` at runtime |
+| Profile resolver | Maps profile name to routes + DNS choice; `llm`/`vscode` resolve `llm.hpc.ntnu.no` (and the login host) at runtime |
 | Credential helpers | Keyring/plaintext store, `password_lookup`, `password_clear` |
 | Launcher generator | Writes `run` with exports, then `exec sshuttle ... "$@"` |
 | sshuttle | Opens SSH, installs firewall rules, proxies TCP + DNS |

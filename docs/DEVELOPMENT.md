@@ -67,6 +67,7 @@ Behaviour checks (safe, no tunnel):
 | Check | Expected |
 | --- | --- |
 | `--profile llm --dry-run` | one `/32` route, no `--dns`, persisted |
+| `--profile vscode --dry-run` | two `/32` routes (LLM + login host), no `--dns` |
 | `--profile web --dry-run` | `129.241.0.0/16` + `--dns --to-ns` |
 | `--profile ssh --dry-run` | `129.241.0.0/16`, no DNS options |
 | `--profile custom --dry-run` (no routes) | exit 1, hint about `--route` |
