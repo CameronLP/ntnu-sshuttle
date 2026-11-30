@@ -229,4 +229,5 @@ AnyConnect never asked how we felt. We're telling it anyway.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+GPL-3.0-or-later — see [LICENSE](LICENSE).
+Copyright (C) 2026 Cameron L. Penne.
