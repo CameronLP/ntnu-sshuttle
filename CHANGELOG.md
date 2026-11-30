@@ -6,13 +6,31 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are
 
 ## [Unreleased]
 
+### Changed
+
+- **Project renamed to T-bane** — the tool is unofficial, so neither the
+  GUI app name nor the commands carry "NTNU" anymore. Renames: command
+  `ntnu-vpn` → `tbane`, GUI `gui/ntnu-vpn-gtk` → `gui/tbane-gtk`, config
+  dir `~/.config/ntnu-vpn` → `~/.config/tbane` (migrated automatically on
+  first run), env vars `NTNU_*` → `TBANE_*`, app id
+  `io.github.cameronlp.ntnuvpn` → `io.github.cameronlp.tbane`, repository
+  `ntnu-sshuttle` → `t-bane`.
+- GUI status polling uses the CLI's `--status` (exact PID from the daemon
+  pidfile) instead of `pgrep`; the status line is shown in the window.
+- GUI: subprocess output goes to temporary files, not pipes — a
+  `--daemon` child holds inherited pipes open forever, which used to hang
+  the connect callback (spinner never stopped). Connect success is now
+  confirmed by polling `--status` before reporting it.
+
 ### Added
 
+- GUI About page with disclaimer and credits (sshuttle, NTNU HPC docs,
+  license), with links, under the window menu — plus "Report an issue".
 - GUI: **username entry** in the window (prefilled from the config, passed
   as `--user`), shown in the password dialog — local and NTNU usernames no
   longer need to match.
-- Desktop entry and SVG icon for the GUI (`gui/*.desktop`,
-  `gui/*.svg`), with per-user install instructions in `gui/README.md`.
+- Desktop entry and SVG icon for the GUI (`gui/*.desktop`, `gui/*.svg`),
+  with per-user install instructions in `gui/README.md`.
 
 ### Fixed
 
@@ -21,10 +39,10 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are
   username to `root`, and could not find the user-installed sshuttle. The
   CLI now relocates to the invoking user's home via `SUDO_USER`.
 
-### Changed
+### Removed
 
-- GUI status polling uses the CLI's `--status` (exact PID from the daemon
-  pidfile) instead of `pgrep`; the status line is shown in the window.
+- The experimental LLM API key field from the GUI: the tunnel never
+  needed it, and testing a key is a one-liner with curl.
 
 ## [0.5.0] — 2026-11-30
 

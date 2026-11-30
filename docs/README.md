@@ -9,7 +9,7 @@
 | [CHANGELOG](../CHANGELOG.md) | What changed, release by release |
 | [CONTRIBUTING](../CONTRIBUTING.md) | How to contribute |
 
-This project is a thin, auditable wrapper: `ntnu-vpn` builds a small root
+This project is a thin, auditable wrapper: `tbane` builds a small root
 launcher and hands the actual work to [sshuttle](https://sshuttle.readthedocs.io/).
 Nothing here reimplements a VPN — see [ARCHITECTURE](ARCHITECTURE.md) for the
 why.

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=T-bane
+GenericName=Campus network tunnel
+Comment=Ride the tunnel to NTNU's network over SSH — no Cisco AnyConnect
+Exec=tbane-gtk
+Icon=io.github.cameronlp.tbane
+Terminal=false
+Categories=Network;X-VPN;
+Keywords=t-bane;tbane;ntnu;vpn;sshuttle;ssh;tunnel;anyconnect;campus;
+StartupNotify=true

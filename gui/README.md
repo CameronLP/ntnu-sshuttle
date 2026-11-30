@@ -1,13 +1,13 @@
 # GNOME front-end
 
-`gui/ntnu-vpn-gtk` is a small [GTK4/libadwaita](https://gnome.pages.gitlab.org/libadwaita/)
-app that drives the `ntnu-vpn` CLI. It exists because the CLI is the single
+`gui/tbane-gtk` is a small [GTK4/libadwaita](https://gnome.pages.gitlab.org/libadwaita/)
+app that drives the `tbane` CLI. It exists because the CLI is the single
 source of truth: the GUI only starts/stops the tunnel, picks profile and
 role, prompts for the password, and shows status.
 
 ```
 ┌─────────────────────────────┐
-│ NTNU VPN                    │
+│ T-bane                    │
 │                             │
 │      (status page)          │
 │                             │
@@ -22,37 +22,37 @@ role, prompts for the password, and shows status.
 - Linux with GTK4, libadwaita and PyGObject
   (Fedora: `sudo dnf install python3-gobject gtk4 libadwaita`)
 - `pkexec` (polkit) — part of any desktop install
-- the `ntnu-vpn` script (found automatically: repo sibling, same dir, PATH)
+- the `tbane` script (found automatically: repo sibling, same dir, PATH)
 
 ## Run
 
 ```bash
-gui/ntnu-vpn-gtk            # from the repository
+gui/tbane-gtk            # from the repository
 # or link it somewhere:
-ln -s "$PWD/gui/ntnu-vpn-gtk" ~/.local/bin/ntnu-vpn-gtk
+ln -s "$PWD/gui/tbane-gtk" ~/.local/bin/tbane-gtk
 ```
 
 ### Desktop entry (Activities / app grid)
 
-The repo ships `io.github.cameronlp.ntnuvpn.desktop` and an SVG icon. To
+The repo ships `io.github.cameronlp.tbane.desktop` and an SVG icon. To
 install for your user (adjusting `Exec=` to the absolute path):
 
 ```bash
 mkdir -p ~/.local/share/applications ~/.local/share/icons/hicolor/scalable/apps
-cp gui/io.github.cameronlp.ntnuvpn.svg ~/.local/share/icons/hicolor/scalable/apps/
-sed "s|^Exec=.*|Exec=$PWD/gui/ntnu-vpn-gtk|" \
-    gui/io.github.cameronlp.ntnuvpn.desktop \
-    > ~/.local/share/applications/io.github.cameronlp.ntnuvpn.desktop
+cp gui/io.github.cameronlp.tbane.svg ~/.local/share/icons/hicolor/scalable/apps/
+sed "s|^Exec=.*|Exec=$PWD/gui/tbane-gtk|" \
+    gui/io.github.cameronlp.tbane.desktop \
+    > ~/.local/share/applications/io.github.cameronlp.tbane.desktop
 ```
 
-"NTNU VPN" then shows up in GNOME Activities like any other app.
+"T-bane" then shows up in GNOME Activities like any other app.
 
 ## How it works
 
 1. **Connect** opens a password dialog. The password is written to
-   `$XDG_RUNTIME_DIR/ntnu-vpn-gtk-$UID.pw` (mode 600, tmpfs, gone at logout).
+   `$XDG_RUNTIME_DIR/tbane-gtk-$UID.pw` (mode 600, tmpfs, gone at logout).
 2. The app runs
-   `pkexec ntnu-vpn --profile P --role R --user U --pw-file <file> --daemon`.
+   `pkexec tbane --profile P --role R --user U --pw-file <file> --daemon`.
    The **username** comes from the entry in the window (prefilled from the
    config), so the local and NTNU usernames need not match.
    - `pkexec` shows GNOME's native admin dialog (polkit), because sshuttle
@@ -63,7 +63,7 @@ sed "s|^Exec=.*|Exec=$PWD/gui/ntnu-vpn-gtk|" \
      this run only — nothing is stored, unlike the disabled keyring saving.
    - `--daemon` backgrounds sshuttle; the app returns immediately.
 3. **Status** is polled every two seconds (`pgrep` on the sshuttle process).
-4. **Disconnect** runs `pkexec ntnu-vpn --stop` and deletes the session file.
+4. **Disconnect** runs `pkexec tbane --stop` and deletes the session file.
 
 ## polkit policy (optional, recommended)
 
@@ -71,9 +71,9 @@ Install the bundled action so authorization is remembered briefly
 (`auth_admin_keep`) instead of prompted on every click:
 
 ```bash
-# 1. adjust exec.path in the policy file to your ntnu-vpn location
+# 1. adjust exec.path in the policy file to your tbane location
 # 2. install:
-sudo cp gui/io.github.cameronlp.ntnuvpn.policy /usr/share/polkit-1/actions/
+sudo cp gui/io.github.cameronlp.tbane.policy /usr/share/polkit-1/actions/
 ```
 
 ## Security notes
@@ -81,9 +81,9 @@ sudo cp gui/io.github.cameronlp.ntnuvpn.policy /usr/share/polkit-1/actions/
 - The session password file lives on tmpfs under your runtime directory with
   mode 600, is deleted on disconnect, and is never copied anywhere else.
 - `pkexec` runs a **user-writable** script as root. On a single-user laptop
-  this is the same trust decision as `sudo ntnu-vpn`, but on multi-user
+  this is the same trust decision as `sudo tbane`, but on multi-user
   machines install the script to a root-owned path (e.g.
-  `/usr/local/bin/ntnu-vpn`) so other local users cannot swap it between the
+  `/usr/local/bin/tbane`) so other local users cannot swap it between the
   dialog and execution.
 - The GUI never handles routes, firewall rules, or credentials beyond passing
   the one session file — everything else stays in the auditable CLI.

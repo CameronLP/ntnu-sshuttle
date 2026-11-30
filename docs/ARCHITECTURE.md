@@ -1,6 +1,6 @@
 # Architecture
 
-`ntnu-vpn` is a ~330-line Bash wrapper around
+`tbane` is a ~330-line Bash wrapper around
 [sshuttle](https://sshuttle.readthedocs.io/). It exists to make one documented
 NTNU workflow pleasant and repeatable:
 
@@ -30,7 +30,7 @@ choosing the right sshuttle binary, and crossing the `sudo` boundary safely.
                  ┌──────────────────────────┐
                  │ 2. resolve role + user   │──▶ login.ansatt|stud.ntnu.no
                  │    + profile → routes    │──▶ full/web/ssh/llm/custom
-                 │    persist if flag used  │    ~/.config/ntnu-vpn/config
+                 │    persist if flag used  │    ~/.config/tbane/config
                  └────────────┬─────────────┘
                               ▼
                  ┌──────────────────────────┐
@@ -44,7 +44,7 @@ choosing the right sshuttle binary, and crossing the `sudo` boundary safely.
                  └────────────┬─────────────┘
                               ▼
                  ┌──────────────────────────┐
-                 │ 5. generate launcher     │──▶ ~/.config/ntnu-vpn/run
+                 │ 5. generate launcher     │──▶ ~/.config/tbane/run
                  │    (exports + exec)      │
                  └────────────┬─────────────┘
                               ▼
@@ -94,7 +94,7 @@ password is used, the launcher sets:
 ```
 SSH_ASKPASS=<generated helper>
 SSH_ASKPASS_REQUIRE=force
-NTNU_VPN_PW_FILE=<mode-600 runtime copy>
+TBANE_PW_FILE=<mode-600 runtime copy>
 ```
 
 The helper runs as root and `cat`s the runtime file. The keyring is **not**
@@ -112,13 +112,13 @@ queried from root: the runtime copy is produced in the user context before
 
 | Path | Mode | Contents |
 | --- | --- | --- |
-| `~/.config/ntnu-vpn/config` | 600 | `ROLE`, `USER_NAME`, `PROFILE`, `ROUTES`, `EXCLUDE` |
-| `~/.config/ntnu-vpn/run` | 700 | exports + `exec sshuttle` (no secret) |
-| `~/.config/ntnu-vpn/askpass` | 700 | generated helper (only when enabled) |
-| `~/.config/ntnu-vpn/password` | 600 | plaintext fallback (only when enabled) |
-| `$XDG_RUNTIME_DIR/ntnu-vpn-$UID.pw` | 600 | runtime copy (only when enabled) |
+| `~/.config/tbane/config` | 600 | `ROLE`, `USER_NAME`, `PROFILE`, `ROUTES`, `EXCLUDE` |
+| `~/.config/tbane/run` | 700 | exports + `exec sshuttle` (no secret) |
+| `~/.config/tbane/askpass` | 700 | generated helper (only when enabled) |
+| `~/.config/tbane/password` | 600 | plaintext fallback (only when enabled) |
+| `$XDG_RUNTIME_DIR/tbane-$UID.pw` | 600 | runtime copy (only when enabled) |
 
-`~/.config/ntnu-vpn/` itself is 700.
+`~/.config/tbane/` itself is 700.
 
 ## Security model
 

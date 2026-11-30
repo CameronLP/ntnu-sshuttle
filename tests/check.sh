@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Cameron L. Penne
 #
-# tests/check.sh — portable, unprivileged checks for ntnu-vpn.
+# tests/check.sh — portable, unprivileged checks for tbane.
 #
 # Exercises the CLI through its --dry-run surface with an isolated config
 # directory and a fake sshuttle binary: no sudo, no tunnels, no writes to
@@ -13,7 +13,7 @@
 set -u
 
 here=$(cd "$(dirname "$0")" && pwd)
-CLI=$here/../ntnu-vpn
+CLI=$here/../tbane
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/ntnu-check.XXXXXX") || exit 1
 trap 'rm -rf "$tmp"' EXIT
@@ -42,7 +42,7 @@ bad() {
 # Run the CLI (dry-run unless told otherwise) and echo the generated runner.
 runner_for() {
     "$CLI" --dry-run "$@" >/dev/null 2>&1
-    cat "$XDG_CONFIG_HOME/ntnu-vpn/run" 2>/dev/null
+    cat "$XDG_CONFIG_HOME/tbane/run" 2>/dev/null
 }
 
 # expect_run <name> <substring> [args...]
@@ -92,9 +92,9 @@ expect_error() {
 
 # Rewrite the config to a clean default state.
 reset_config() {
-    mkdir -p "$XDG_CONFIG_HOME/ntnu-vpn"
+    mkdir -p "$XDG_CONFIG_HOME/tbane"
     printf 'ROLE=ansatt\nUSER_NAME=%s\nPROFILE=full\nROUTES=\nEXCLUDE=\n' \
-        "${USER:-user}" >"$XDG_CONFIG_HOME/ntnu-vpn/config"
+        "${USER:-user}" >"$XDG_CONFIG_HOME/tbane/config"
 }
 
 # --- basics ---------------------------------------------------------------
@@ -141,20 +141,20 @@ expect_run "role stud selects login.stud" "-r ${USER:-user}@login.stud.ntnu.no" 
 expect_run "role ansatt selects login.ansatt" "login.ansatt.ntnu.no" --ansatt
 expect_run "user is used" "-r alice@login.ansatt.ntnu.no" --user alice
 expect_error "bad user rejected" "--user expects a simple name" --user "bad user!"
-out=$(NTNU_LOGIN=bob@host.example runner_for --profile full)
-if [[ $out == *"bob@host.example"* ]]; then ok "NTNU_LOGIN env override"; else bad "NTNU_LOGIN env override" "$out"; fi
+out=$(TBANE_LOGIN=bob@host.example runner_for --profile full)
+if [[ $out == *"bob@host.example"* ]]; then ok "TBANE_LOGIN env override"; else bad "TBANE_LOGIN env override" "$out"; fi
 
 # --- persistence -----------------------------------------------------------
 reset_config
 "$CLI" --dry-run --profile web --user alice --stud >/dev/null 2>&1
-cfg=$(cat "$XDG_CONFIG_HOME/ntnu-vpn/config" 2>/dev/null)
+cfg=$(cat "$XDG_CONFIG_HOME/tbane/config" 2>/dev/null)
 for want in "PROFILE=web" "USER_NAME=alice" "ROLE=stud"; do
     if [[ $cfg == *"$want"* ]]; then ok "config persists $want"; else bad "config persists $want" "config: $cfg"; fi
 done
-out=$(NTNU_PROFILE=ssh runner_for)
-if [[ $out != *"--dns"* ]]; then ok "NTNU_PROFILE env beats config"; else bad "NTNU_PROFILE env beats config" "$out"; fi
-out=$(NTNU_USER=zed runner_for --profile full)
-if [[ $out == *"-r zed@"* ]]; then ok "NTNU_USER env beats config"; else bad "NTNU_USER env beats config" "$out"; fi
+out=$(TBANE_PROFILE=ssh runner_for)
+if [[ $out != *"--dns"* ]]; then ok "TBANE_PROFILE env beats config"; else bad "TBANE_PROFILE env beats config" "$out"; fi
+out=$(TBANE_USER=zed runner_for --profile full)
+if [[ $out == *"-r zed@"* ]]; then ok "TBANE_USER env beats config"; else bad "TBANE_USER env beats config" "$out"; fi
 
 # --- password handling (saving disabled) ----------------------------------
 expect_error "save-password refuses" "disabled" --save-password
@@ -169,12 +169,12 @@ if [[ $out != *"SSH_ASKPASS"* ]]; then ok "no-password skips askpass"; else bad 
 
 # --- version / status / pidfile --------------------------------------------
 out=$("$CLI" --version 2>&1)
-if [[ $out == "ntnu-vpn "* ]]; then ok "--version prints name and number"; else bad "--version prints name and number" "got: $out"; fi
+if [[ $out == "tbane "* ]]; then ok "--version prints name and number"; else bad "--version prints name and number" "got: $out"; fi
 out=$("$CLI" --status 2>&1)
 status=$?
 if [[ $status -ne 0 && $out == *"DOWN"* ]]; then ok "--status reports DOWN when not running"; else bad "--status reports DOWN when not running" "status $status: $out"; fi
 out=$("$CLI" --dry-run --daemon --profile ssh 2>&1)
-if [[ $out == *"--pidfile"* && $out == *"ntnu-vpn.pid"* ]]; then ok "--daemon gets a pidfile"; else bad "--daemon gets a pidfile" "got: $out"; fi
+if [[ $out == *"--pidfile"* && $out == *"tbane.pid"* ]]; then ok "--daemon gets a pidfile"; else bad "--daemon gets a pidfile" "got: $out"; fi
 out=$("$CLI" --dry-run --profile ssh 2>&1)
 if [[ $out != *"--pidfile"* ]]; then ok "foreground gets no pidfile"; else bad "foreground gets no pidfile" "got: $out"; fi
 

@@ -8,7 +8,7 @@ independently shippable steps — not a promise of dates.
 The obvious way for anyone at NTNU to get campus-only access from home:
 
 ```
-git clone … && ln -s …/ntnu-vpn ~/bin/ && ntnu-vpn
+git clone … && ln -s …/tbane ~/bin/ && tbane
 ```
 
 No GUI client, no 300 MB installer, no per-department copy-paste of shell
@@ -29,7 +29,7 @@ root.
 
 ### M0 — Working wrapper (done)
 
-- [x] `ntnu-vpn` with `--ansatt` / `--stud`, persisted role and username
+- [x] `tbane` with `--ansatt` / `--stud`, persisted role and username
 - [x] Prefer git-master sshuttle (fixes the `--dns` crash)
 - [x] `--dry-run`, `--stop`, pass-through sshuttle flags
 - [x] README, architecture notes, changelog, GPL-3.0
@@ -42,7 +42,7 @@ Goal: confidence without root.
 - [x] `shellcheck` clean and wired into CI (GitHub Actions)
 - [x] Automated tests for argument/config parsing (`tests/check.sh`, 42
       checks, run in CI on Linux **and** macOS)
-- [x] `ntnu-vpn --status`: tunnel up/down, exact PID from the daemon pidfile,
+- [x] `tbane --status`: tunnel up/down, exact PID from the daemon pidfile,
       pgrep fallback, exit 0 when up
 - [x] `--stop` uses the PID file (written automatically with `--daemon`),
       falling back to the pattern only if needed
@@ -50,8 +50,8 @@ Goal: confidence without root.
 - [x] Profiles (`full`/`web`/`ssh`/`llm`/`vscode`/`custom`) for common
       remote-work workflows
 - [x] Validate `--user`/host input (no whitespace, no shell metacharacters)
-- [ ] Man page (`ntnu-vpn.1`) generated from `usage()` or hand-written
-- [ ] Man page (`ntnu-vpn.1`) generated from `usage()` or hand-written
+- [ ] Man page (`tbane.1`) generated from `usage()` or hand-written
+- [ ] Man page (`tbane.1`) generated from `usage()` or hand-written
 - [ ] `--version` (currently absent)
 
 Acceptance: a contributor can clone, run `make check` (or `./check.sh`), and
@@ -69,7 +69,7 @@ Preferred design — **authenticate once, reuse the SSH connection**:
       context (tty available), with `ControlPersist` (e.g. 8h).
 - [ ] Generate the launcher with `--ssh-cmd "ssh -o ControlPath=…"` so
       sshuttle reuses the master; no password ever reaches root.
-- [ ] `ntnu-vpn --logout` closes the master.
+- [ ] `tbane --logout` closes the master.
 - [ ] Only if that is insufficient: keep the current askpass path, but detect
       keyboard-interactive prompts and refuse to store credentials for
       accounts that need a second factor.
@@ -92,7 +92,7 @@ minutes from the docs alone.
 
 ### M4 — Operations (only if needed)
 
-- [ ] Optional `systemd --user` unit (`ntnu-vpn.service`) for auto-connect
+- [ ] Optional `systemd --user` unit (`tbane.service`) for auto-connect
 - [ ] NetworkManager dispatcher hook (connect on untrusted Wi-Fi, stop on
       campus)
 - [ ] Health check / restart on drop (`--daemon` supervision)
@@ -144,10 +144,10 @@ Effort: XS < 1h, S ≈ half day, M ≈ 1–3 days.
 
 Goal: point-and-click for colleagues who don't want a terminal.
 
-- [x] `gui/ntnu-vpn-gtk`: connect/disconnect via `pkexec`, profile and role
+- [x] `gui/tbane-gtk`: connect/disconnect via `pkexec`, profile and role
       pickers, per-connection GUI password prompt (`--pw-file`), status
       polling, notifications
-- [x] Status from the CLI (`ntnu-vpn --status`, exact PID) instead of
+- [x] Status from the CLI (`tbane --status`, exact PID) instead of
       `pgrep` guessing
 - [x] Optional polkit policy (`auth_admin_keep`) and security notes
 - [x] `.desktop` entry and an SVG icon; install instructions in

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Cameron L. Penne
 #
-# ntnu-vpn — NTNU network via sshuttle instead of Cisco AnyConnect.
+# tbane — NTNU network via sshuttle instead of Cisco AnyConnect.
 #
 # Routes NTNU address space and DNS through login.ansatt.ntnu.no or
 # login.stud.ntnu.no. Prefers the uv-installed git-master sshuttle, which
@@ -10,19 +10,19 @@
 #   OSError: [Errno 101] Network is unreachable  (in dns_done -> send_udp)
 #
 # Quick usage (full docs: docs/):
-#   ntnu-vpn                    # profile "full" (default)
-#   ntnu-vpn --profile llm      # only the IDUN LLM API host
-#   ntnu-vpn --stud             # student login
-#   ntnu-vpn --exclude 10.0.0.0/24   # keep local 10.x devices out
-#   ntnu-vpn --daemon           # background; stop with ntnu-vpn --stop
-#   ntnu-vpn --dry-run          # print what would run
+#   tbane                    # profile "full" (default)
+#   tbane --profile llm      # only the IDUN LLM API host
+#   tbane --stud             # student login
+#   tbane --exclude 10.0.0.0/24   # keep local 10.x devices out
+#   tbane --daemon           # background; stop with tbane --stop
+#   tbane --dry-run          # print what would run
 #
 # Settings (role, username, profile, routes, excludes) persist in
-# ~/.config/ntnu-vpn/config. sshuttle routes by destination, so the profile
+# ~/.config/tbane/config. sshuttle routes by destination, so the profile
 # decides which destinations go through the tunnel.
 set -euo pipefail
 
-# Under pkexec (the GUI) or a plain "sudo ntnu-vpn", HOME/USER point at root
+# Under pkexec (the GUI) or a plain "sudo tbane", HOME/USER point at root
 # while the invoking user is in SUDO_USER. Redirect HOME so config, username
 # default and sshuttle discovery match the invoking user's setup. pkexec is
 # Linux-only, so getent is safe here.
@@ -31,21 +31,28 @@ if [[ -n ${SUDO_USER:-} && $(id -un) == root ]] && command -v getent >/dev/null 
     [[ -n ${invoke_home:-} && -d $invoke_home ]] && HOME=$invoke_home
 fi
 
-CONFIG_DIR=${XDG_CONFIG_HOME:-$HOME/.config}/ntnu-vpn
+CONFIG_DIR=${XDG_CONFIG_HOME:-$HOME/.config}/tbane
+# Migrate the pre-rename config directory (ntnu-vpn → tbane) if present,
+# so the rename does not reset role/profile/user settings.
+OLD_CONFIG_DIR=${XDG_CONFIG_HOME:-$HOME/.config}/ntnu-vpn
+if [[ ! -e $CONFIG_DIR && -d $OLD_CONFIG_DIR ]]; then
+    mkdir -p "$(dirname "$CONFIG_DIR")"
+    mv "$OLD_CONFIG_DIR" "$CONFIG_DIR"
+fi
 CONFIG_FILE=$CONFIG_DIR/config
 PASSWORD_FILE=$CONFIG_DIR/password
 ASKPASS_FILE=$CONFIG_DIR/askpass
-PID_FILE=$CONFIG_DIR/ntnu-vpn.pid
-RUNTIME_PW=${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/ntnu-vpn-$UID.pw
+PID_FILE=$CONFIG_DIR/tbane.pid
+RUNTIME_PW=${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/tbane-$UID.pw
 
 VERSION=0.5.0
 
-DNS=${NTNU_DNS:-129.241.0.200}
-LLM_HOST=${NTNU_LLM_HOST:-llm.hpc.ntnu.no}
+DNS=${TBANE_DNS:-129.241.0.200}
+LLM_HOST=${TBANE_LLM_HOST:-llm.hpc.ntnu.no}
 
 ROLE=ansatt
 LOGIN_USER=${USER:-$(id -un)}
-LOGIN_OVERRIDE=${NTNU_LOGIN:-}
+LOGIN_OVERRIDE=${TBANE_LOGIN:-}
 PROFILE=full
 EXTRA_ROUTES=()
 EXCLUDES=()
@@ -61,16 +68,16 @@ STATUS=0
 SSHUTTLE_ARGS=()
 
 die() {
-    echo "ntnu-vpn: $*" >&2
+    echo "tbane: $*" >&2
     exit 1
 }
 
 usage() {
     cat <<EOF
-ntnu-vpn — connect to NTNU's network with sshuttle (no Cisco AnyConnect)
+tbane — connect to NTNU's network with sshuttle (no Cisco AnyConnect)
 
 Usage:
-  ntnu-vpn [options] [sshuttle options]
+  tbane [options] [sshuttle options]
 
 Profiles (what goes through the tunnel; remembered):
   --profile full           NTNU 129.241.0.0/16 + 10.0.0.0/8 + DNS (default)
@@ -106,10 +113,10 @@ Other:
   -h, --help               show this help
 
 Environment:
-  NTNU_ROLE / NTNU_USER / NTNU_PROFILE   overrides for the config
-  NTNU_LOGIN               full user@host, overrides role/username
-  NTNU_DNS                 NTNU resolver (default 129.241.0.200)
-  NTNU_LLM_HOST            LLM API host for the llm profile
+  TBANE_ROLE / TBANE_USER / TBANE_PROFILE   overrides for the config
+  TBANE_LOGIN               full user@host, overrides role/username
+  TBANE_DNS                 NTNU resolver (default 129.241.0.200)
+  TBANE_LLM_HOST            LLM API host for the llm profile
   SSHUTTLE_BIN             sshuttle executable to use
 
 Any other option is passed through to sshuttle (e.g. --daemon, --verbose).
@@ -182,7 +189,7 @@ password_store() {
     if have_keyring &&
         printf '%s' "$pw" |
         secret-tool store --label="NTNU VPN ($LOGIN_USER)" \
-            service ntnu-vpn account "$LOGIN_USER" >/dev/null 2>&1; then
+            service tbane account "$LOGIN_USER" >/dev/null 2>&1; then
         rm -f "$PASSWORD_FILE"
         return 0
     fi
@@ -196,7 +203,7 @@ EOF
 
 password_lookup() {
     if have_keyring; then
-        secret-tool lookup service ntnu-vpn account "$LOGIN_USER" 2>/dev/null || true
+        secret-tool lookup service tbane account "$LOGIN_USER" 2>/dev/null || true
     fi
     if [[ -s $PASSWORD_FILE ]]; then
         cat "$PASSWORD_FILE"
@@ -206,7 +213,7 @@ password_lookup() {
 
 password_clear() {
     if have_keyring; then
-        secret-tool clear service ntnu-vpn account "$LOGIN_USER" 2>/dev/null || true
+        secret-tool clear service tbane account "$LOGIN_USER" 2>/dev/null || true
     fi
     rm -f "$PASSWORD_FILE" "$RUNTIME_PW"
 }
@@ -219,9 +226,9 @@ write_askpass() {
     chmod 700 "$CONFIG_DIR"
     cat >"$ASKPASS_FILE" <<'EOF'
 #!/usr/bin/env bash
-# Generated by ntnu-vpn: print the stored NTNU password for ssh.
+# Generated by tbane: print the stored NTNU password for ssh.
 set -u
-pw=${NTNU_VPN_PW_FILE:-}
+pw=${TBANE_PW_FILE:-}
 [[ -n $pw && -r $pw ]] && cat "$pw"
 EOF
     chmod 700 "$ASKPASS_FILE"
@@ -270,9 +277,9 @@ warn_lan_overlap() {
 
 # Config first, then environment, then command-line flags (last wins).
 load_config
-ROLE=${NTNU_ROLE:-$ROLE}
-LOGIN_USER=${NTNU_USER:-$LOGIN_USER}
-PROFILE=${NTNU_PROFILE:-$PROFILE}
+ROLE=${TBANE_ROLE:-$ROLE}
+LOGIN_USER=${TBANE_USER:-$LOGIN_USER}
+PROFILE=${TBANE_PROFILE:-$PROFILE}
 
 # --- parse arguments -------------------------------------------------------
 while (($#)); do
@@ -282,7 +289,7 @@ while (($#)); do
             exit 0
             ;;
         -V | --version)
-            echo "ntnu-vpn $VERSION"
+            echo "tbane $VERSION"
             exit 0
             ;;
         --status)
@@ -330,7 +337,7 @@ while (($#)); do
             ;;
         --save-password)
             if ((!SAVE_PASSWORD_ENABLED)); then
-                die "--save-password is disabled for now; run plain 'ntnu-vpn' and ssh will prompt you"
+                die "--save-password is disabled for now; run plain 'tbane' and ssh will prompt you"
             fi
             pw=$(prompt_password)
             password_store "$pw"
@@ -349,7 +356,7 @@ while (($#)); do
             shift
             ;;
         --pw-file)
-            # Session credential for front-ends (e.g. ntnu-vpn-gtk): the file
+            # Session credential for front-ends (e.g. tbane-gtk): the file
             # is read for this run only and never copied or stored by us.
             [[ -n ${2:-} ]] || die "--pw-file expects a path"
             PW_FILE_OVERRIDE=$2
@@ -414,13 +421,13 @@ if ((STATUS)); then
     stale_pid
     pid=$(cat "$PID_FILE" 2>/dev/null || true)
     if [[ -n $pid ]] && pid_alive "$pid"; then
-        echo "ntnu-vpn: tunnel UP (pid $pid, login $LOGIN, profile $PROFILE)"
+        echo "tbane: tunnel UP (pid $pid, login $LOGIN, profile $PROFILE)"
         exit 0
     elif pgrep -f "sshuttle.*-r $LOGIN" >/dev/null 2>&1; then
-        echo "ntnu-vpn: tunnel UP (matched by process list; login $LOGIN)"
+        echo "tbane: tunnel UP (matched by process list; login $LOGIN)"
         exit 0
     else
-        echo "ntnu-vpn: tunnel DOWN (login $LOGIN, profile $PROFILE)"
+        echo "tbane: tunnel DOWN (login $LOGIN, profile $PROFILE)"
         exit 1
     fi
 fi
@@ -460,7 +467,7 @@ case $PROFILE in
         ;;
     vscode)
         # AI extensions hit the LLM API; Remote-SSH hits the login host
-        # (honour NTNU_LOGIN overrides). Both resolve via public DNS, so
+        # (honour TBANE_LOGIN overrides). Both resolve via public DNS, so
         # no tunnelled DNS is needed.
         login_host=${LOGIN#*@}
         ips=""
@@ -586,7 +593,7 @@ chmod 700 "$CONFIG_DIR"
         printf 'export SSH_AUTH_SOCK=%q\n' "$SSH_AUTH_SOCK"
     fi
     if [[ -n $PW_RUNTIME_FILE ]]; then
-        printf 'export NTNU_VPN_PW_FILE=%q\n' "$PW_RUNTIME_FILE"
+        printf 'export TBANE_PW_FILE=%q\n' "$PW_RUNTIME_FILE"
         printf 'export SSH_ASKPASS=%q\n' "$ASKPASS_FILE"
         echo 'export SSH_ASKPASS_REQUIRE=force'
         printf 'export DISPLAY=%q\n' "${DISPLAY:-:0}"

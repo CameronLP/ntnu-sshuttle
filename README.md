@@ -1,10 +1,15 @@
-# ntnu-sshuttle
+# t-bane
 
 Reach NTNU's internal network from outside campus **without Cisco AnyConnect**,
 using [sshuttle](https://github.com/sshuttle/sshuttle) over a normal SSH
 connection to NTNU's login host.
 
-`ntnu-vpn` routes NTNU's address space and DNS through `login.ansatt.ntnu.no`
+> **T-bane** — Norwegian shorthand for *tunnelbane*, the Oslo metro: your
+> traffic rides a tunnel to campus. The project is **unofficial** and not
+> affiliated with NTNU, Sikt or Cisco — hence no "NTNU" in its name; see the
+> About page in the GUI for the full disclaimer and credits.
+
+`tbane` routes NTNU's address space and DNS through `login.ansatt.ntnu.no`
 or `login.stud.ntnu.no`, so internal services — Innsida, Idun,
 `*.hpc.ntnu.no`, lab machines, internal web apps — behave as if you were on
 campus. Everything else keeps using your normal connection.
@@ -39,8 +44,8 @@ uv tool install --force git+https://github.com/sshuttle/sshuttle
 ## Install
 
 ```bash
-git clone <this-repo> ~/Projects/ntnu-sshuttle    # or use the existing checkout
-ln -s ~/Projects/ntnu-sshuttle/ntnu-vpn ~/bin/ntnu-vpn
+git clone <this-repo> ~/Projects/t-bane    # or use the existing checkout
+ln -s ~/Projects/t-bane/tbane ~/bin/tbane
 ```
 
 `~/bin` is normally already on `PATH`.
@@ -48,13 +53,13 @@ ln -s ~/Projects/ntnu-sshuttle/ntnu-vpn ~/bin/ntnu-vpn
 ## Usage
 
 ```bash
-ntnu-vpn                    # "full" profile (default)
-ntnu-vpn --profile llm      # only the IDUN LLM API host
-ntnu-vpn --stud             # connect as student
-ntnu-vpn --daemon           # run in the background
-ntnu-vpn --stop             # stop a running tunnel
-ntnu-vpn --dry-run          # print what would run
-ntnu-vpn --help
+tbane                    # "full" profile (default)
+tbane --profile llm      # only the IDUN LLM API host
+tbane --stud             # connect as student
+tbane --daemon           # run in the background
+tbane --stop             # stop a running tunnel
+tbane --dry-run          # print what would run
+tbane --help
 ```
 
 The first run asks for nothing but your sudo password (and NTNU's password on
@@ -76,19 +81,19 @@ are tunneled; everything else always goes direct. Presets for the common
 | `custom` | only `--route`/`ROUTES` | no | your own list, nothing else |
 
 ```bash
-ntnu-vpn --profile llm             # LLM work from an editor; tunnel invisible to the rest
-ntnu-vpn --profile vscode          # editor + Remote-SSH to the login host
-ntnu-vpn --profile web             # intranet afternoon
-ntnu-vpn --profile full            # back to everything
+tbane --profile llm             # LLM work from an editor; tunnel invisible to the rest
+tbane --profile vscode          # editor + Remote-SSH to the login host
+tbane --profile web             # intranet afternoon
+tbane --profile full            # back to everything
 ```
 
-The choice is remembered in `~/.config/ntnu-vpn/config`.
+The choice is remembered in `~/.config/tbane/config`.
 
 ### Extra routes and excludes
 
 ```bash
-ntnu-vpn --route 128.39.143.0/24        # add a route (repeatable, remembered)
-ntnu-vpn --exclude 10.0.0.0/24          # keep my local 10.x devices out (remembered)
+tbane --route 128.39.143.0/24        # add a route (repeatable, remembered)
+tbane --exclude 10.0.0.0/24          # keep my local 10.x devices out (remembered)
 ```
 
 - `--route` **adds** to the profile's routes; use `--profile custom` when you
@@ -96,8 +101,8 @@ ntnu-vpn --exclude 10.0.0.0/24          # keep my local 10.x devices out (rememb
 - `--exclude` passes sshuttle's `-x`; the wrapper warns if it detects a local
   `10.x` network while routing `10.0.0.0/8`.
 - Config keys for power users: `PROFILE`, `ROUTES` (comma-separated),
-  `EXCLUDE` in `~/.config/ntnu-vpn/config`; env overrides `NTNU_PROFILE` and
-  `NTNU_LLM_HOST` (default `llm.hpc.ntnu.no`).
+  `EXCLUDE` in `~/.config/tbane/config`; env overrides `TBANE_PROFILE` and
+  `TBANE_LLM_HOST` (default `llm.hpc.ntnu.no`).
 
 ### Per-*program* routing
 
@@ -109,21 +114,21 @@ LLM and NTNU work, the profiles above are the simpler answer.
 ### Roles: ansatt or stud
 
 ```bash
-ntnu-vpn --ansatt           # login.ansatt.ntnu.no (default)
-ntnu-vpn --stud             # login.stud.ntnu.no
+tbane --ansatt           # login.ansatt.ntnu.no (default)
+tbane --stud             # login.stud.ntnu.no
 ```
 
-The choice **persists** in `~/.config/ntnu-vpn/config`, so you only pass it
+The choice **persists** in `~/.config/tbane/config`, so you only pass it
 once. `--user NAME` sets the NTNU username (default: your local `$USER`) and
 persists too. Environment variables override the config, flags override both:
 
 | Layer | Role | Username |
 | --- | --- | --- |
 | config | `ROLE=` | `USER_NAME=` |
-| environment | `NTNU_ROLE` | `NTNU_USER` |
+| environment | `TBANE_ROLE` | `TBANE_USER` |
 | flag | `--ansatt` / `--stud` | `--user` |
 
-`NTNU_LOGIN=user@host` overrides everything (role and username).
+`TBANE_LOGIN=user@host` overrides everything (role and username).
 
 ## Saving the password
 
@@ -136,9 +141,9 @@ persists too. Environment variables override the config, flags override both:
 Normally ssh asks for your NTNU password on every new connection. To store it:
 
 ```bash
-ntnu-vpn --save-password     # prompts once, stores it, then connects
-ntnu-vpn --forget-password   # delete the stored password
-ntnu-vpn --no-password       # ignore the stored password for one run
+tbane --save-password     # prompts once, stores it, then connects
+tbane --forget-password   # delete the stored password
+tbane --no-password       # ignore the stored password for one run
 ```
 
 How it is stored:
@@ -146,10 +151,10 @@ How it is stored:
 | Condition | Where | Notes |
 | --- | --- | --- |
 | `secret-tool` available | system keyring (GNOME Keyring / KWallet via libsecret) | preferred |
-| no keyring tool | `~/.config/ntnu-vpn/password` | plain text, mode 600, warning printed |
+| no keyring tool | `~/.config/tbane/password` | plain text, mode 600, warning printed |
 
 While a tunnel runs, a mode-600 copy exists in
-`$XDG_RUNTIME_DIR/ntnu-vpn-$UID.pw` (tmpfs, cleared on logout) because ssh is
+`$XDG_RUNTIME_DIR/tbane-$UID.pw` (tmpfs, cleared on logout) because ssh is
 started by root via `sudo` and cannot read your keyring. `--stop` and
 `--forget-password` remove it.
 
@@ -185,11 +190,11 @@ started by root via `sudo` and cannot read your keyring. `--stop` and
 
 | Path | Purpose |
 | --- | --- |
-| `~/.config/ntnu-vpn/config` | persisted `ROLE`, `USER_NAME`, `PROFILE`, `ROUTES`, `EXCLUDE` |
-| `~/.config/ntnu-vpn/password` | plaintext fallback only (mode 600), unused while disabled |
-| `~/.config/ntnu-vpn/askpass` | generated ssh askpass helper (only when enabled) |
-| `~/.config/ntnu-vpn/run` | generated root launcher (paths only, no secret) |
-| `$XDG_RUNTIME_DIR/ntnu-vpn-$UID.pw` | runtime password copy (mode 600), only when enabled |
+| `~/.config/tbane/config` | persisted `ROLE`, `USER_NAME`, `PROFILE`, `ROUTES`, `EXCLUDE` |
+| `~/.config/tbane/password` | plaintext fallback only (mode 600), unused while disabled |
+| `~/.config/tbane/askpass` | generated ssh askpass helper (only when enabled) |
+| `~/.config/tbane/run` | generated root launcher (paths only, no secret) |
+| `$XDG_RUNTIME_DIR/tbane-$UID.pw` | runtime password copy (mode 600), only when enabled |
 
 ## How it works
 
@@ -232,13 +237,13 @@ use the full path (`sudo ~/.local/bin/sshuttle ...`).
 
 ### Password rejected / too many prompt retries
 
-The stored password is stale. Run `ntnu-vpn --forget-password`, then
-`ntnu-vpn --save-password`. If NTNU started asking for a second factor, use
+The stored password is stale. Run `tbane --forget-password`, then
+`tbane --save-password`. If NTNU started asking for a second factor, use
 `--no-password`.
 
 ### No keyring / no D-Bus session
 
-`--save-password` falls back to `~/.config/ntnu-vpn/password` with a warning.
+`--save-password` falls back to `~/.config/tbane/password` with a warning.
 Install `libsecret` (`secret-tool`) to use the keyring instead.
 
 ### Host key prompt
@@ -263,7 +268,7 @@ pickers, a GUI password prompt (asked per connection, never stored), status
 and notifications:
 
 ```bash
-gui/ntnu-vpn-gtk        # run from the repository
+gui/tbane-gtk        # run from the repository
 ```
 
 Privilege escalation goes through `pkexec` (GNOME's native auth dialog), the
@@ -285,8 +290,8 @@ uv tool install --force git+https://github.com/sshuttle/sshuttle
 # or from Homebrew (released 2.0.0; still has the old --dns crash)
 brew install sshuttle
 
-git clone <this-repo> && ln -s "$PWD/ntnu-vpn" ~/bin/ntnu-vpn   # or your PATH dir
-ntnu-vpn --profile llm        # or vscode / ssh / full
+git clone <this-repo> && ln -s "$PWD/tbane" ~/bin/tbane   # or your PATH dir
+tbane --profile llm        # or vscode / ssh / full
 ```
 
 Notes for macOS:
@@ -327,7 +332,7 @@ Project status: pre-release (`0.x`), no tags yet — see the roadmap.
 ## Fuck you, Cisco
 
 ```bash
-$ ntnu-vpn --fuck-cisco
+$ tbane --fuck-cisco
 
   Fuck you, Cisco.
 

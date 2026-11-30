@@ -1,0 +1,478 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Cameron L. Penne
+"""tbane-gtk — a small GNOME front-end for the tbane CLI.
+
+Connect/disconnect, pick profile and role, prompt for the NTNU password
+without storing it, and show tunnel status. All real work is done by the
+tbane script; this app only drives it:
+
+    pkexec tbane --profile P --role R --user U --pw-file F --daemon
+    pkexec tbane --stop
+
+Requirements: GTK4, libadwaita, PyGObject, pkexec (polkit).
+See gui/README.md for details and the security notes.
+"""
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
+
+APP_ID = "io.github.cameronlp.tbane"
+APP_NAME = "T-bane"
+PROFILES = ["full", "web", "ssh", "llm", "vscode", "custom"]
+ROLES = ["ansatt", "stud"]
+TUNNEL_PATTERN = r"sshuttle.*-r .*@login\.(ansatt|stud)\.ntnu\.no"
+REPO_URL = "https://github.com/CameronLP/t-bane"
+ISSUES_URL = "https://github.com/CameronLP/t-bane/issues"
+SSHUTTLE_URL = "https://github.com/sshuttle/sshuttle"
+SSHUTTLE_DOCS_URL = "https://sshuttle.readthedocs.io/"
+NTNU_DOCS_URL = (
+    "https://www.hpc.ntnu.no/idun/documentation/"
+    "ai-coding-assistant-and-large-language-models-llms-on-idun/"
+)
+LICENSE_URL = "https://www.gnu.org/licenses/gpl-3.0.html"
+
+ABOUT_TEXT = (
+    "{app} rides an SSH tunnel to NTNU's network: it drives the "
+    "<tt>tbane</tt> CLI, which routes destinations with "
+    "<a href='{sshuttle}'>sshuttle</a>. The window is cosmetic; the "
+    "tunnel is sshuttle.\n\n"
+    "<b>Credits</b>\n"
+    "• <a href='{repo}'>t-bane</a> — this project (GPL-3.0-or-later), "
+    "by Cameron L. Penne\n"
+    "• <a href='{sshuttle}'>sshuttle</a> — “a transparent proxy server "
+    "over SSH” — the actual tunnel, by Brian May and contributors "
+    "(<a href='{docs}'>documentation</a>)\n"
+    "• <a href='{ntu}'>NTNU HPC documentation</a> — where the sshuttle "
+    "approach to NTNU's network is documented\n"
+    "• GNOME, GTK and libadwaita\n\n"
+    "<b>Disclaimer</b>\n"
+    "This is an unofficial, personal tool. It is not affiliated with, "
+    "recommended or endorsed by the Norwegian University of Science and "
+    "Technology (NTNU), Sikt, or Cisco. It merely automates using SSH — "
+    "with your own NTNU account — to reach NTNU's network. Your use of "
+    "NTNU's systems remains subject to NTNU's rules for IT use. There is "
+    "no warranty; the program is provided under the "
+    "<a href='{license}'>GNU GPL v3 or later</a>."
+).format(
+    app=APP_NAME,
+    repo=REPO_URL,
+    sshuttle=SSHUTTLE_URL,
+    docs=SSHUTTLE_DOCS_URL,
+    ntu=NTNU_DOCS_URL,
+    license=LICENSE_URL,
+)
+
+
+def config_value(key, default):
+    path = os.path.join(
+        os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")),
+        "tbane",
+        "config",
+    )
+    try:
+        with open(path, encoding="utf-8") as fh:
+            for line in fh:
+                name, _, value = line.strip().partition("=")
+                if name == key and value:
+                    return value
+    except OSError:
+        pass
+    return default
+
+
+def find_cli():
+    """Locate tbane: repo sibling, same directory, then PATH."""
+    here = os.path.dirname(os.path.realpath(__file__))
+    candidates = [
+        os.path.abspath(os.path.join(here, "..", "tbane")),
+        os.path.join(here, "tbane"),
+        shutil.which("tbane"),
+    ]
+    for cand in candidates:
+        if cand and os.path.isfile(cand) and os.access(cand, os.X_OK):
+            return cand
+    return None
+
+
+def tunnel_running():
+    """Fallback status check by process list (used when the CLI is missing)."""
+    try:
+        out = subprocess.run(
+            ["pgrep", "-f", TUNNEL_PATTERN],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:
+        return False
+    return bool(out.stdout.strip())
+
+
+class Window(Adw.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title=APP_NAME)
+        # Width fixed, height follows the content.
+        self.set_default_size(520, -1)
+
+        self.cli = find_cli()
+        self.pw_path = os.path.join(
+            os.environ.get("XDG_RUNTIME_DIR", "/tmp"),
+            f"tbane-gtk-{os.getuid()}.pw",
+        )
+        self.pending_profile = None
+        self.pending_role = None
+        self.pending_user = None
+        self._connect_polls = 0
+
+        # --- status --------------------------------------------------------
+        self.status_icon = Gtk.Image(
+            icon_name="network-vpn-symbolic", pixel_size=64
+        )
+        self.status_title = Gtk.Label(label="Not connected")
+        self.status_title.add_css_class("title-2")
+        self.status_desc = Gtk.Label(
+            label="Campus-only NTNU services are unreachable."
+        )
+        self.status_desc.add_css_class("dim-label")
+        self.status_desc.set_wrap(True)
+        self.status_desc.set_max_width_chars(48)
+        self.status_desc.set_justify(Gtk.Justification.CENTER)
+        status_box = Gtk.Box(
+            orientation=Gtk.Orientation.VERTICAL,
+            spacing=6,
+            margin_top=24,
+            margin_bottom=12,
+        )
+        status_box.append(self.status_icon)
+        status_box.append(self.status_title)
+        status_box.append(self.status_desc)
+
+        # --- inputs --------------------------------------------------------
+        profile_list = Gtk.StringList()
+        for item in PROFILES:
+            profile_list.append(item)
+        self.profile_drop = Gtk.DropDown(model=profile_list)
+        saved_profile = config_value("PROFILE", "full")
+        self.profile_drop.set_selected(
+            PROFILES.index(saved_profile) if saved_profile in PROFILES else 0
+        )
+
+        role_list = Gtk.StringList()
+        for item in ROLES:
+            role_list.append(item)
+        self.role_drop = Gtk.DropDown(model=role_list)
+        saved_role = config_value("ROLE", "ansatt")
+        self.role_drop.set_selected(ROLES.index(saved_role) if saved_role in ROLES else 0)
+
+        self.user_entry = Gtk.Entry(hexpand=True)
+        self.user_entry.set_text(config_value("USER_NAME", ""))
+        self.user_entry.set_placeholder_text("NTNU username")
+
+        self.connect_btn = Gtk.Button(label="Connect")
+        self.connect_btn.add_css_class("suggested-action")
+        self.connect_btn.connect("clicked", self.on_connect)
+
+        self.disconnect_btn = Gtk.Button(label="Disconnect")
+        self.disconnect_btn.add_css_class("destructive-action")
+        self.disconnect_btn.connect("clicked", self.on_disconnect)
+
+        self.spinner = Gtk.Spinner(visible=False)
+        self.spinner.set_size_request(16, 16)
+
+        grid = Gtk.Grid(column_spacing=12, row_spacing=12, margin_top=12,
+                        margin_bottom=12, margin_start=18, margin_end=18)
+        grid.attach(Gtk.Label(label="Profile", halign=Gtk.Align.END), 0, 0, 1, 1)
+        grid.attach(self.profile_drop, 1, 0, 1, 1)
+        grid.attach(Gtk.Label(label="Role", halign=Gtk.Align.END), 0, 1, 1, 1)
+        grid.attach(self.role_drop, 1, 1, 1, 1)
+        grid.attach(Gtk.Label(label="Username", halign=Gtk.Align.END), 0, 2, 1, 1)
+        grid.attach(self.user_entry, 1, 2, 1, 1)
+
+        buttons = Gtk.Box(spacing=12, halign=Gtk.Align.CENTER,
+                          margin_top=6, margin_bottom=24)
+        buttons.append(self.spinner)
+        buttons.append(self.connect_btn)
+        buttons.append(self.disconnect_btn)
+
+        # --- menu ------------------------------------------------------------
+        about_action = Gio.SimpleAction.new("about", None)
+        about_action.connect("activate", self.show_about)
+        self.add_action(about_action)
+        report_action = Gio.SimpleAction.new("report", None)
+        report_action.connect("activate", lambda *_: self.open_uri(ISSUES_URL))
+        self.add_action(report_action)
+        menu = Gio.Menu()
+        menu.append("About " + APP_NAME, "win.about")
+        menu.append("Report an issue", "win.report")
+        menu_btn = Gtk.MenuButton(
+            icon_name="open-menu-symbolic", menu_model=menu
+        )
+
+        header = Adw.HeaderBar()
+        header.pack_end(menu_btn)
+
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        box.append(header)
+        box.append(status_box)
+        box.append(grid)
+        box.append(buttons)
+        self.set_content(box)
+
+        self.refresh_status()
+        GLib.timeout_add_seconds(2, self.refresh_status)
+
+    # --- helpers ------------------------------------------------------------
+    def tunnel_state(self):
+        """(up, detail) from the CLI's --status (exit 0 = up)."""
+        if self.cli:
+            try:
+                proc = subprocess.run(
+                    [self.cli, "--status"],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                detail = (proc.stdout or proc.stderr or "").strip()
+                return proc.returncode == 0, detail
+            except OSError:
+                pass
+        return tunnel_running(), ""
+
+    def refresh_status(self, *_):
+        running, detail = self.tunnel_state()
+        self.status_title.set_text("Connected" if running else "Not connected")
+        self.status_desc.set_text(
+            detail
+            or (
+                "NTNU traffic is routed through the login host."
+                if running
+                else "Campus-only NTNU services are unreachable."
+            )
+        )
+        self.connect_btn.set_sensitive(not running and self.cli is not None)
+        self.disconnect_btn.set_sensitive(running)
+        return GLib.SOURCE_CONTINUE
+
+    def set_busy(self, busy):
+        if busy:
+            self.spinner.set_visible(True)
+            self.spinner.start()
+        else:
+            self.spinner.stop()
+            self.spinner.set_visible(False)
+
+    def notify(self, title, body):
+        note = Gio.Notification.new(title)
+        note.set_body(body)
+        self.get_application().send_notification(APP_ID, note)
+
+    def error_dialog(self, message):
+        dlg = Adw.MessageDialog(
+            transient_for=self, modal=True, heading="Something went wrong",
+            body=message,
+        )
+        dlg.add_response("close", "Close")
+        dlg.present()
+
+    def open_uri(self, uri):
+        Gtk.UriLauncher(uri=uri).launch(self, None, None)
+        return True
+
+    def show_about(self, *_):
+        version = f"{APP_NAME} (version unknown)"
+        if self.cli:
+            try:
+                proc = subprocess.run(
+                    [self.cli, "--version"],
+                    capture_output=True, text=True, check=False, timeout=5,
+                )
+                if proc.stdout.strip():
+                    version = proc.stdout.strip()
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+        label = Gtk.Label(use_markup=True, wrap=True, selectable=True,
+                          xalign=0, valign=Gtk.Align.START,
+                          margin_top=18, margin_bottom=18,
+                          margin_start=18, margin_end=18)
+        label.set_markup(f"<b>{version}</b>\n\n{ABOUT_TEXT}")
+        label.connect("activate-link", lambda _l, uri: self.open_uri(uri))
+        label.set_max_width_chars(52)
+        scrolled = Gtk.ScrolledWindow()
+        scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scrolled.set_max_content_height(420)
+        scrolled.set_child(label)
+        dlg = Adw.Dialog(title="About " + APP_NAME, child=scrolled)
+        dlg.present(self)
+
+    def run_async(self, cmd, done, input_text=None, timeout=None):
+        """Run cmd off the UI thread; call done(code, stdout, stderr).
+
+        Output goes to temporary files, never pipes: a --daemon child keeps
+        inherited pipes open forever, which would hang run().
+        """
+        def worker():
+            try:
+                with tempfile.TemporaryFile("w+") as out, \
+                        tempfile.TemporaryFile("w+") as err:
+                    proc = subprocess.run(
+                        cmd,
+                        input=input_text,
+                        stdout=out,
+                        stderr=err,
+                        text=True,
+                        check=False,
+                        timeout=timeout,
+                    )
+                    out.seek(0)
+                    err.seek(0)
+                    result = (proc.returncode, out.read().strip(),
+                              err.read().strip())
+            except subprocess.TimeoutExpired:
+                result = (1, "", "timed out")
+            except OSError as exc:
+                result = (1, "", str(exc))
+            GLib.idle_add(done, *result)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    # --- connect / disconnect ------------------------------------------------
+    def on_connect(self, *_):
+        if not self.cli:
+            self.error_dialog(
+                "Could not find the tbane script. Run this from the "
+                "repository (gui/ directory) or install tbane on your PATH."
+            )
+            return
+        if self.tunnel_state()[0]:
+            return
+
+        self.pending_profile = self.profile_drop.get_selected_item().get_string()
+        self.pending_role = self.role_drop.get_selected_item().get_string()
+        self.pending_user = self.user_entry.get_text().strip()
+        if not self.pending_user:
+            self.error_dialog("Enter your NTNU username first.")
+            return
+
+        dlg = Adw.MessageDialog(
+            transient_for=self,
+            modal=True,
+            heading="NTNU password",
+            body=f"Password for {self.pending_user} (asked once per "
+                 "connection, never stored):",
+        )
+        self.pw_entry = Gtk.Entry(visibility=False, hexpand=True)
+        self.pw_entry.set_input_purpose(Gtk.InputPurpose.PASSWORD)
+        dlg.set_extra_child(self.pw_entry)
+        dlg.add_response("cancel", "Cancel")
+        dlg.add_response("connect", "Connect")
+        dlg.set_response_appearance("connect", Adw.ResponseAppearance.SUGGESTED)
+        dlg.connect("response", self.on_password_response)
+        dlg.present()
+
+    def on_password_response(self, dlg, response):
+        password = self.pw_entry.get_text() if response == "connect" else ""
+        dlg.destroy()
+        self.pw_entry = None
+        if not password:
+            return
+        self.start_tunnel(password)
+
+    def start_tunnel(self, password):
+        try:
+            fd = os.open(self.pw_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w") as fh:
+                fh.write(password)
+            os.chmod(self.pw_path, 0o600)
+        except OSError as exc:
+            self.error_dialog(f"Could not prepare the session password file: {exc}")
+            return
+        del password
+
+        cmd = [
+            "pkexec", self.cli,
+            "--profile", self.pending_profile,
+            "--role", self.pending_role,
+            "--user", self.pending_user,
+            "--pw-file", self.pw_path,
+            "--daemon",
+        ]
+        self.set_busy(True)
+        self.run_async(cmd, self.connect_done)
+
+    def connect_done(self, code, out, err):
+        # pkexec + --daemon returning only means sshuttle forked; confirm
+        # the tunnel actually came up before declaring success.
+        if code != 0:
+            self.set_busy(False)
+            self.refresh_status()
+            self.error_dialog(err or f"tbane exited with status {code}.")
+            return
+        self._connect_polls = 0
+        GLib.timeout_add_seconds(1, self.poll_connect)
+
+    def poll_connect(self):
+        up, _ = self.tunnel_state()
+        if up:
+            self.set_busy(False)
+            self.refresh_status()
+            self.notify(
+                "T-bane connected",
+                f"Profile {self.pending_profile} as {self.pending_user} "
+                f"({self.pending_role} login).",
+            )
+            return GLib.SOURCE_REMOVE
+        self._connect_polls += 1
+        if self._connect_polls >= 15:
+            self.set_busy(False)
+            self.refresh_status()
+            self.error_dialog(
+                "The tunnel did not come up within 15 seconds. Check "
+                "`tbane --status`, or run `tbane -v` in a terminal "
+                "to see what happens."
+            )
+            return GLib.SOURCE_REMOVE
+        return GLib.SOURCE_CONTINUE
+
+    def on_disconnect(self, *_):
+        if not self.cli:
+            return
+        self.set_busy(True)
+        self.run_async(["pkexec", self.cli, "--stop"], self.disconnect_done)
+
+    def disconnect_done(self, code, out, err):
+        self.set_busy(False)
+        self.refresh_status()
+        if code != 0:
+            self.error_dialog(err or f"tbane exited with status {code}.")
+            return
+        try:
+            os.unlink(self.pw_path)
+        except OSError:
+            pass
+        self.notify("T-bane disconnected", "Routes through NTNU were removed.")
+
+
+class App(Adw.Application):
+    def __init__(self):
+        super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.FLAGS_NONE)
+
+    def do_activate(self):
+        Window(self).present()
+
+
+def main():
+    return App().run(sys.argv)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

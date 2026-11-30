@@ -3,8 +3,8 @@
 ## Layout
 
 ```
-ntnu-sshuttle/
-├── ntnu-vpn          # the entire program (Bash)
+t-bane/
+├── tbane          # the entire program (Bash)
 ├── README.md         # user-facing docs
 ├── CHANGELOG.md
 ├── CONTRIBUTING.md
@@ -17,7 +17,7 @@ ntnu-sshuttle/
 └── .gitignore
 ```
 
-No build step. Edit `ntnu-vpn`, run it.
+No build step. Edit `tbane`, run it.
 
 ## Prerequisites
 
@@ -29,23 +29,23 @@ No build step. Edit `ntnu-vpn`, run it.
 ## Running from a checkout
 
 ```bash
-./ntnu-vpn --help
-./ntnu-vpn --dry-run              # no sudo, no network
-./ntnu-vpn --dry-run --stud       # inspect the login host
+./tbane --help
+./tbane --dry-run              # no sudo, no network
+./tbane --dry-run --stud       # inspect the login host
 ```
 
 `--dry-run` prints the launcher path and the arguments it would run, without
 touching sudo or the network. To see what the launcher will do:
 
 ```bash
-cat ~/.config/ntnu-vpn/run
+cat ~/.config/tbane/run
 ```
 
 Debugging a real run:
 
 ```bash
-bash -x ./ntnu-vpn --dry-run      # trace the wrapper
-./ntnu-vpn -vv                    # sshuttle verbosity (passed through)
+bash -x ./tbane --dry-run      # trace the wrapper
+./tbane -vv                    # sshuttle verbosity (passed through)
 ```
 
 ## Test matrix
@@ -55,11 +55,11 @@ There is no automated suite yet (see
 before every commit:
 
 ```bash
-bash -n ntnu-vpn                       # syntax
-shellcheck ntnu-vpn                    # if installed
-./ntnu-vpn --help                      # exits 0, mentions all flags
-./ntnu-vpn --dry-run                   # prints sudo <runner>
-./ntnu-vpn --save-password; echo $?    # must be 1 while disabled
+bash -n tbane                       # syntax
+shellcheck tbane                    # if installed
+./tbane --help                      # exits 0, mentions all flags
+./tbane --dry-run                   # prints sudo <runner>
+./tbane --save-password; echo $?    # must be 1 while disabled
 ```
 
 Behaviour checks (safe, no tunnel):
@@ -76,9 +76,9 @@ Behaviour checks (safe, no tunnel):
 | `--stud --dry-run` | `login.stud.ntnu.no`, persisted |
 | `--ansatt --dry-run` | `login.ansatt.ntnu.no`, persisted |
 | `--user alice --dry-run` | `alice@login.ansatt.ntnu.no`, persisted |
-| `NTNU_USER=bob --dry-run` | env beats config |
-| `NTNU_ROLE=stud --dry-run` | env beats config |
-| `NTNU_PROFILE=llm --dry-run` | env beats config |
+| `TBANE_USER=bob --dry-run` | env beats config |
+| `TBANE_ROLE=stud --dry-run` | env beats config |
+| `TBANE_PROFILE=llm --dry-run` | env beats config |
 | `--user` with no value | exit 1, message |
 | `--role nope` | exit 1, message |
 | `--forget-password` | removes keyring entry/files, exit 0 |
@@ -86,19 +86,19 @@ Behaviour checks (safe, no tunnel):
 
 Privileged/manual (needs the account and 2FA):
 
-1. `ntnu-vpn` connects; `curl -I https://innsida.ntnu.no` works.
+1. `tbane` connects; `curl -I https://innsida.ntnu.no` works.
 2. `getent hosts <internal-name>` resolves through NTNU DNS.
-3. `ntnu-vpn --daemon` then `ntnu-vpn --stop` leaves no sshuttle processes.
+3. `tbane --daemon` then `tbane --stop` leaves no sshuttle processes.
 4. Reconnect after a network change does not kill an established tunnel.
 
 ### Housekeeping during tests
 
 - `--dry-run` with flags persists `ROLE`/`USER_NAME`/`PROFILE`/`ROUTES`/
   `EXCLUDE`. Restore your real values afterwards, e.g.
-  `ntnu-vpn --ansatt --user <you> --profile full --dry-run`, and hand-edit
-  `ROUTES=`/`EXCLUDE=` back to empty in `~/.config/ntnu-vpn/config` (there is
+  `tbane --ansatt --user <you> --profile full --dry-run`, and hand-edit
+  `ROUTES=`/`EXCLUDE=` back to empty in `~/.config/tbane/config` (there is
   no flag that removes a remembered route yet).
-- Never leave a simulated `~/.config/ntnu-vpn/password` behind: it would be
+- Never leave a simulated `~/.config/tbane/password` behind: it would be
   used by a future enabled build.
 - Do not run `--stop` while someone else's tunnel is up; it matches by login
   host.
@@ -106,17 +106,17 @@ Privileged/manual (needs the account and 2FA):
 ## GUI checks
 
 ```bash
-python3 -m py_compile gui/ntnu-vpn-gtk        # syntax
+python3 -m py_compile gui/tbane-gtk        # syntax
 python3 - <<'EOF'                             # logic without opening a window
 from importlib.machinery import SourceFileLoader
-m = SourceFileLoader("ntnu_vpn_gtk", "gui/ntnu-vpn-gtk").load_module()
+m = SourceFileLoader("ntnu_vpn_gtk", "gui/tbane-gtk").load_module()
 assert m.find_cli(), "CLI not found"
 print("profile:", m.config_value("PROFILE", "full"))
 print("tunnel up:", m.tunnel_running())
 EOF
 ```
 
-Manual: run `gui/ntnu-vpn-gtk`, connect with a real profile, watch the status
+Manual: run `gui/tbane-gtk`, connect with a real profile, watch the status
 page flip, disconnect. Do not test while someone else's tunnel is up.
 
 ## Style
@@ -127,7 +127,7 @@ page flip, disconnect. Do not test while someone else's tunnel is up.
   can be empty with `${arr[@]+"${arr[@]}"}`. CI on macOS runners enforces
   this; `tests/check.sh` catches it locally.
 - `printf '%q'` for anything that ends up in the generated launcher.
-- One `die()` for user-facing errors, message prefixed `ntnu-vpn:`.
+- One `die()` for user-facing errors, message prefixed `tbane:`.
 - No new runtime dependencies without a roadmap entry and a fallback.
 - Keep the file readable top-to-bottom: config → helpers → parse → resolve →
   launcher → run.
@@ -145,7 +145,7 @@ page flip, disconnect. Do not test while someone else's tunnel is up.
 
 Versions are `0.x` while the interface may still move.
 
-1. Bump `VERSION=` in `ntnu-vpn` and run `bash tests/check.sh`.
+1. Bump `VERSION=` in `tbane` and run `bash tests/check.sh`.
 2. Update `CHANGELOG.md` (move `Unreleased` items under the new version).
 3. `git tag -a v0.x.0 -m "v0.x.0"` and push with `git push --tags`.
 4. `gh release create v0.x.0 --generate-notes` (or paste the changelog).
