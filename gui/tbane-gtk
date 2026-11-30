@@ -30,7 +30,44 @@ APP_ID = "io.github.cameronlp.tbane"
 APP_NAME = "T-bane"
 PROFILES = ["full", "web", "ssh", "llm", "vscode", "custom"]
 ROLES = ["ansatt", "stud"]
-STYLES = [("Follow System", "auto"), ("Light", "light"), ("Dark", "dark")]
+STYLES = [("System", "auto"), ("Light", "light"), ("Dark", "dark")]
+
+# Circles for the Appearance dialog (the GNOME "Style" chooser pattern).
+APPEARANCE_CSS = b"""
+.tstyle-circle {
+    border-radius: 9999px;
+    min-width: 56px;
+    min-height: 56px;
+}
+.tstyle-light {
+    background: #fafafa;
+    border: 1px solid rgba(0, 0, 0, 0.25);
+}
+.tstyle-dark {
+    background: #262626;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+}
+.tstyle-system {
+    background: linear-gradient(90deg, #fafafa 0%, #fafafa 50%,
+                                #262626 50%, #262626 100%);
+    border: 1px solid rgba(0, 0, 0, 0.25);
+}
+"""
+
+
+def ensure_appearance_css():
+    """Register the circle styles once per display."""
+    display = Gdk.Display.get_default()
+    if display is None:
+        return
+    provider = Gtk.CssProvider()
+    try:
+        provider.load_from_data(APPEARANCE_CSS)
+    except Exception:
+        return
+    Gtk.StyleContext.add_provider_for_display(
+        display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+    )
 TUNNEL_PATTERN = r"sshuttle.*-r .*@login\.(ansatt|stud)\.ntnu\.no"
 REPO_URL = "https://github.com/CameronLP/t-bane"
 ISSUES_URL = "https://github.com/CameronLP/t-bane/issues"
@@ -193,27 +230,19 @@ class Window(Adw.ApplicationWindow):
         copy_status_action = Gio.SimpleAction.new("copy-status", None)
         copy_status_action.connect("activate", self.copy_status)
         self.add_action(copy_status_action)
+        appearance_action = Gio.SimpleAction.new("appearance", None)
+        appearance_action.connect("activate", self.show_appearance)
+        self.add_action(appearance_action)
 
-        saved_style = config_value("STYLE", "auto")
-        self.apply_style(saved_style)
-        style_action = Gio.SimpleAction.new_stateful(
-            "color-scheme", GLib.VariantType.new("s"),
-            GLib.Variant.new_string(saved_style),
-        )
-        style_action.connect("change-state", self.on_style_change)
-        self.add_action(style_action)
+        # Apply the saved appearance (follow system / light / dark).
+        ensure_appearance_css()
+        self._current_style = config_value("STYLE", "auto")
+        self._style_checks = {}
+        self.apply_style(self._current_style)
 
-        style_menu = Gio.Menu()
-        for label, name in STYLES:
-            item = Gio.MenuItem.new(label, None)
-            item.set_action_and_target_value(
-                "win.color-scheme", GLib.Variant.new_string(name)
-            )
-            item.set_attribute_value("role", GLib.Variant.new_string("radio"))
-            style_menu.append_item(item)
         menu = Gio.Menu()
         menu.append("Copy tunnel status", "win.copy-status")
-        menu.append_submenu("Appearance", style_menu)
+        menu.append("Appearance…", "win.appearance")
         about_section = Gio.Menu()
         about_section.append("About " + APP_NAME, "win.about")
         about_section.append("Report an Issue", "win.report")
@@ -358,11 +387,46 @@ class Window(Adw.ApplicationWindow):
         except Exception:
             pass
 
-    def on_style_change(self, action, value):
-        scheme = value.get_string()
-        action.set_state(value)
+    def set_style(self, scheme):
+        """Switch scheme, move the checkmark, persist."""
+        self._current_style = scheme
+        for name, check in self._style_checks.items():
+            check.set_visible(name == scheme)
         self.apply_style(scheme)
         self.save_style(scheme)
+
+    def _style_button(self, label, scheme):
+        """One big preview circle with a caption, like GNOME's Style chooser."""
+        circle = Gtk.Box(css_classes=["tstyle-circle", f"tstyle-{scheme}"])
+        check = Gtk.Image(icon_name="object-select-symbolic")
+        check.set_halign(Gtk.Align.CENTER)
+        check.set_valign(Gtk.Align.CENTER)
+        check.set_visible(scheme == self._current_style)
+        overlay = Gtk.Overlay()
+        overlay.set_child(circle)
+        overlay.add_overlay(check)
+        self._style_checks[scheme] = check
+
+        button = Gtk.Button(css_classes=["flat", "circular"])
+        button.set_child(overlay)
+        button.set_tooltip_text(label)
+        button.connect("clicked", lambda *_: self.set_style(scheme))
+
+        column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        column.append(button)
+        column.append(Gtk.Label(label=label, css_classes=["caption"]))
+        return column
+
+    def show_appearance(self, *_):
+        """The GNOME-style appearance dialog: System / Light / Dark circles."""
+        self._style_checks = {}
+        row = Gtk.Box(spacing=24, halign=Gtk.Align.CENTER,
+                      margin_top=28, margin_bottom=28,
+                      margin_start=24, margin_end=24)
+        for label, scheme in STYLES:
+            row.append(self._style_button(label, scheme))
+        dlg = Adw.Dialog(title="Appearance", child=row)
+        dlg.present(self)
 
     def save_style(self, scheme):
         """Persist STYLE= in the config, preserving the other keys."""
