@@ -1,11 +1,38 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
-  <!-- ntnu-vpn-gtk application icon: tunnel waves through a login host -->
-  <rect width="128" height="128" rx="28" fill="#3584e4"/>
-  <path d="M26 68a38 38 0 0 1 76 0" fill="none" stroke="#ffffff"
-        stroke-width="9" stroke-linecap="round" opacity="0.95"/>
-  <path d="M42 68a22 22 0 0 1 44 0" fill="none" stroke="#ffffff"
-        stroke-width="9" stroke-linecap="round" opacity="0.65"/>
-  <circle cx="64" cy="74" r="9" fill="#ffffff"/>
-  <rect x="16" y="98" width="96" height="7" rx="3.5" fill="#ffffff" opacity="0.9"/>
+  <!-- T-bane application icon: the metro roundel (ring + T, like the Oslo
+       T-bane signage) in NTNU blue. GNOME full-color style: flat shapes,
+       darker "side" copies behind lighter "front" shapes for depth. -->
+  <defs>
+    <linearGradient id="field" x1="0" x2="0" y1="0" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3f8ce0"/>
+      <stop offset="1" stop-color="#14497f"/>
+    </linearGradient>
+    <linearGradient id="white" x1="0" x2="0" y1="42" y2="98" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#dcecfb"/>
+    </linearGradient>
+  </defs>
+
+  <!-- NTNU-blue field -->
+  <rect width="128" height="128" rx="28" fill="url(#field)"/>
+  <rect x="6" y="6" width="116" height="58" rx="22" fill="#ffffff" opacity="0.07"/>
+
+  <!-- roundel: dark side, then front -->
+  <g stroke="#0d3563" stroke-width="8" fill="none">
+    <circle cx="64" cy="66.5" r="33"/>
+  </g>
+  <g stroke="url(#white)" stroke-width="8" fill="none">
+    <circle cx="64" cy="63.5" r="33"/>
+  </g>
+
+  <!-- T: dark side, then front -->
+  <g fill="#0d3563">
+    <rect x="45" y="49.5" width="38" height="12" rx="3"/>
+    <rect x="58" y="61.5" width="12" height="33" rx="3"/>
+  </g>
+  <g fill="url(#white)">
+    <rect x="45" y="47" width="38" height="12" rx="3"/>
+    <rect x="58" y="59" width="12" height="33" rx="3"/>
+  </g>
 </svg>

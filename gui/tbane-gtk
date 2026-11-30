@@ -382,7 +382,16 @@ class Window(Adw.ApplicationWindow):
         try:
             display = Gdk.Display.get_default()
             theme = Gtk.IconTheme.get_for_display(display)
-            if theme.lookup_icon(APP_ID, 64, Gtk.IconLookupFlags(0), 1):
+            if (Gtk.get_major_version(), Gtk.get_minor_version()) >= (4, 10):
+                paintable = theme.lookup_icon(
+                    APP_ID, [], 64, 1, Gtk.TextDirection.LTR,
+                    Gtk.IconLookupFlags(0),
+                )
+            else:
+                paintable = theme.lookup_icon(
+                    APP_ID, 64, Gtk.IconLookupFlags(0), 1
+                )
+            if paintable is not None:
                 icon = APP_ID
         except Exception:  # icon theme APIs differ across GTK versions
             pass

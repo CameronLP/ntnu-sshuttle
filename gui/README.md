@@ -38,8 +38,11 @@ The repo ships `io.github.cameronlp.tbane.desktop` and an SVG icon. To
 install for your user (adjusting `Exec=` to the absolute path):
 
 ```bash
-mkdir -p ~/.local/share/applications ~/.local/share/icons/hicolor/scalable/apps
+mkdir -p ~/.local/share/applications \
+         ~/.local/share/icons/hicolor/scalable/apps \
+         ~/.local/share/icons/hicolor/symbolic/apps
 cp gui/io.github.cameronlp.tbane.svg ~/.local/share/icons/hicolor/scalable/apps/
+cp gui/io.github.cameronlp.tbane-symbolic.svg ~/.local/share/icons/hicolor/symbolic/apps/
 sed "s|^Exec=.*|Exec=$PWD/gui/tbane-gtk|" \
     gui/io.github.cameronlp.tbane.desktop \
     > ~/.local/share/applications/io.github.cameronlp.tbane.desktop

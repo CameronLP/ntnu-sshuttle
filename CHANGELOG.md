@@ -24,6 +24,11 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are
 
 ### Added
 
+- **New application icon** — the metro roundel (white ring + T, like the
+  Oslo T-bane signage) on an NTNU-blue gradient field, GNOME full-color
+  style, plus a matching symbolic icon. The About dialog's icon lookup
+  was also fixed for GTK 4.10+ (it silently used the stock fallback
+  before) and now shows the branded icon when installed.
 - **Style switcher in the primary menu** — the round Follow System /
   Light / Dark swatches (GNOME Text Editor / Melange pattern) sit at the
   top of the hamburger menu as a custom popover section; the choice is
