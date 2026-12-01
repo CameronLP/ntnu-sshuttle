@@ -4,24 +4,26 @@
 
 ```
 t-bane/
-├── tbane          # the entire program (Bash)
-├── README.md         # user-facing docs
+├── tbane                     # the CLI (Bash)
+├── gui/
+│   ├── tbane-gtk             # GNOME app (Python, drives the CLI)
+│   ├── *.svg, *.desktop, *.policy
+│   └── README.md
+├── tests/
+│   ├── check.sh              # CLI checks, no sudo or network login
+│   └── test_gui_auth.py      # app logic, needs PyGObject and libadwaita
+├── docs/
+├── README.md
 ├── CHANGELOG.md
 ├── CONTRIBUTING.md
-├── LICENSE           # GPL-3.0
-├── docs/
-│   ├── README.md
-│   ├── ARCHITECTURE.md
-│   ├── DEVELOPMENT.md
-│   └── ROADMAP.md
-└── .gitignore
+└── LICENSE                   # GPL-3.0
 ```
 
 No build step. Edit `tbane`, run it.
 
 ## Prerequisites
 
-- Bash 4+ (arrays, `printf %q`)
+- Bash 3.2 or newer
 - `ssh`, `sudo`, and sshuttle: `uv tool install --force git+https://github.com/sshuttle/sshuttle`
 - Optional: `secret-tool` (libsecret) for the disabled credential path,
   `shellcheck` for linting
@@ -50,19 +52,15 @@ bash -x ./tbane --dry-run      # trace the wrapper
 
 ## Test matrix
 
-There is no automated suite yet (see
-[ROADMAP](ROADMAP.md#m1--hardening)). These checks are cheap and should pass
-before every commit:
+Run these before every commit; CI runs the first and third:
 
 ```bash
-bash -n tbane                       # syntax
-shellcheck tbane                    # if installed
-./tbane --help                      # exits 0, mentions all flags
-./tbane --dry-run                   # prints sudo <runner>
-./tbane --save-password; echo $?    # must be 1 while disabled
+bash tests/check.sh                 # CLI, on Linux and macOS in CI
+python3 tests/test_gui_auth.py      # app logic (not in CI yet)
+shellcheck -S warning tbane tests/check.sh
 ```
 
-Behaviour checks (safe, no tunnel):
+Behaviour (safe, no tunnel; mostly covered by `tests/check.sh`):
 
 | Check | Expected |
 | --- | --- |
@@ -86,10 +84,12 @@ Behaviour checks (safe, no tunnel):
 
 Privileged/manual (needs the account and 2FA):
 
-1. `tbane` connects; `curl -I https://innsida.ntnu.no` works.
-2. `getent hosts <internal-name>` resolves through NTNU DNS.
-3. `tbane --daemon` then `tbane --stop` leaves no sshuttle processes.
-4. Reconnect after a network change does not kill an established tunnel.
+1. `tbane` connects, and the README's
+   [Verify](../README.md#verify) tests show traffic using the tunnel.
+2. `getent hosts <internal-name>` resolves through NTNU DNS (`full`, `web`).
+3. `tbane --daemon` then `tbane --stop` leaves no sshuttle or ssh processes.
+4. Connecting works on a network with broken IPv6, and one with broken IPv4.
+5. App: connect, dismiss the system prompt, retry, disconnect.
 
 ### Housekeeping during tests
 
@@ -105,19 +105,10 @@ Privileged/manual (needs the account and 2FA):
 
 ## GUI checks
 
-```bash
-python3 -m py_compile gui/tbane-gtk        # syntax
-python3 - <<'EOF'                             # logic without opening a window
-from importlib.machinery import SourceFileLoader
-m = SourceFileLoader("ntnu_vpn_gtk", "gui/tbane-gtk").load_module()
-assert m.find_cli(), "CLI not found"
-print("profile:", m.config_value("PROFILE", "full"))
-print("tunnel up:", m.tunnel_running())
-EOF
-```
-
-Manual: run `gui/tbane-gtk`, connect with a real profile, watch the status
-page flip, disconnect. Do not test while someone else's tunnel is up.
+`python3 tests/test_gui_auth.py` covers authorization results and cleanup
+without a window. Manual: run `gui/tbane-gtk`, connect with a real profile,
+watch the status and icon change, disconnect. Do not test while someone
+else's tunnel is up.
 
 ## Style
 

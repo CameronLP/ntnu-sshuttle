@@ -1,176 +1,163 @@
-# Roadmap / development plan
+# Development plan
 
-Status: **0.4.x, pre-release.** No tags yet. This plan is a set of small,
-independently shippable steps — not a promise of dates.
+Last updated: 2026-12-01. Latest release: v0.5.0. `main` has unreleased fixes
+and the T-bane rename (see [CHANGELOG](../CHANGELOG.md)).
 
-## Vision
+Each release below is a set of small changes that can ship on their own. The
+order is the plan; there are no dates. Effort: **S** under half a day, **M**
+one to three days, **L** more.
 
-The obvious way for anyone at NTNU to get campus-only access from home:
+## Goal
 
-```
-git clone … && ln -s …/tbane ~/bin/ && tbane
-```
-
-No GUI client, no 300 MB installer, no per-department copy-paste of shell
-snippets. Safe by default, readable by anyone who wants to audit what runs as
-root.
+Anyone at NTNU can reach campus-only services from home with one install and
+one login, on Linux or macOS, without AnyConnect.
 
 ## Principles
 
 1. **Thin wrapper.** sshuttle does the tunnelling; this repo handles UX.
-2. **Least privilege.** Root only runs a generated launcher; secrets stay in
-   the user context.
-3. **Safe defaults.** No secrets stored; no silent behaviour changes.
-4. **Auditable.** One Bash file, no build, no hidden network calls.
-5. **University first.** Works for `ansatt` and `stud`; docs in English so
-   international staff can use it.
+2. **Least privilege.** Root runs as little as possible, and no secrets are
+   stored.
+3. **Leave the system alone.** No changes to PAM, sudoers or polkit rules
+   unless the user installs them. Use the login prompt the computer already
+   has.
+4. **Work on any network.** Do not assume IPv4, IPv6 or a home router works.
+5. **Auditable.** One Bash file for the CLI, no build step.
 
-## Milestones
+## Where things stand
 
-### M0 — Working wrapper (done)
+| Area | State |
+| --- | --- |
+| CLI on Linux | Works. 51 checks in CI. |
+| CLI on macOS | Checks pass in CI. On a real Mac, login has been reached; tunnel and DNS are not confirmed. |
+| GNOME app | Connects and disconnects. Logic tests exist but CI does not run them. |
+| Login | NTNU password each time, then sudo or the system prompt. Password saving is disabled. |
+| Install | Manual: clone, symlink, install sshuttle with `uv`. |
+| IPv6 | SSH can use it. The tunnel carries IPv4 only. |
 
-- [x] `tbane` with `--ansatt` / `--stud`, persisted role and username
-- [x] Prefer git-master sshuttle (fixes the `--dns` crash)
-- [x] `--dry-run`, `--stop`, pass-through sshuttle flags
-- [x] README, architecture notes, changelog, GPL-3.0
-- [ ] Tag `v0.4.0` once docs settle
+## Known problems
 
-### M1 — Hardening
-
-Goal: confidence without root.
-
-- [x] `shellcheck` clean and wired into CI (GitHub Actions)
-- [x] Automated tests for argument/config parsing (`tests/check.sh`, 42
-      checks, run in CI on Linux **and** macOS)
-- [x] `tbane --status`: tunnel up/down, exact PID from the daemon pidfile,
-      pgrep fallback, exit 0 when up
-- [x] `--stop` uses the PID file (written automatically with `--daemon`),
-      falling back to the pattern only if needed
-- [x] `--version`
-- [x] Profiles (`full`/`web`/`ssh`/`llm`/`vscode`/`custom`) for common
-      remote-work workflows
-- [x] Validate `--user`/host input (no whitespace, no shell metacharacters)
-- [ ] Man page (`tbane.1`) generated from `usage()` or hand-written
-- [ ] Man page (`tbane.1`) generated from `usage()` or hand-written
-- [ ] `--version` (currently absent)
-
-Acceptance: a contributor can clone, run `make check` (or `./check.sh`), and
-get a green result without sudo or an NTNU account.
-
-### M2 — Credentials without footguns
-
-Goal: optional convenience that cannot silently break 2FA.
-
-Current state: password saving is **disabled** (`SAVE_PASSWORD_ENABLED=0`).
-
-Preferred design — **authenticate once, reuse the SSH connection**:
-
-- [ ] On first run, open an SSH `ControlMaster` interactively in the user
-      context (tty available), with `ControlPersist` (e.g. 8h).
-- [ ] Generate the launcher with `--ssh-cmd "ssh -o ControlPath=…"` so
-      sshuttle reuses the master; no password ever reaches root.
-- [ ] `tbane --logout` closes the master.
-- [ ] Only if that is insufficient: keep the current askpass path, but detect
-      keyboard-interactive prompts and refuse to store credentials for
-      accounts that need a second factor.
-- [ ] Document key-based login as the preferred path if NTNU permits it.
-
-Acceptance: a user with 2FA can reconnect for 8 hours without re-prompting,
-and no password is written anywhere.
-
-### M3 — Distribution
-
-- [ ] Decide public repo vs. NTNU GitLab mirror (or both)
-- [ ] `install.sh` (symlink + sshuttle bootstrap, idempotent, `--dry-run`)
-- [ ] macOS notes (brew sshuttle, `security` keychain fallback if M2 needs it)
-- [ ] WSL notes
-- [ ] Short "for departments" page: how to point at another login host
-- [ ] Consider packaging (COPR/AUR/Homebrew tap) only if demand appears
-
-Acceptance: a colleague who has never seen the repo can install in under two
-minutes from the docs alone.
-
-### M4 — Operations (only if needed)
-
-- [ ] Optional `systemd --user` unit (`tbane.service`) for auto-connect
-- [ ] NetworkManager dispatcher hook (connect on untrusted Wi-Fi, stop on
-      campus)
-- [ ] Health check / restart on drop (`--daemon` supervision)
-- [ ] IPv6: document the leak explicitly; optionally add a `--disable-ipv6`
-      helper that sets and restores the sysctl
-
-These are nice-to-have; each adds failure modes, so they stay opt-in.
-
-## Backlog (prioritised)
-
-| P | Item | Effort | Notes |
+| # | Problem | Effort | Target |
 | --- | --- | --- | --- |
-| P0 | CI: shellcheck + syntax + parser tests | S | GitHub Actions, no secrets |
-| P0 | `--version` | XS | `VERSION=` in script |
-| P0 | PID-file based `--stop` | S | Avoid killing unrelated tunnels |
-| P0 | `--status` | S | Read PID file, show `pgrep` fallback |
-| P1 | ControlMaster-based auth (M2) | M | Replaces password storage |
-| P1 | Man page | S | Keep in sync with `usage()` |
-| P2 | `install.sh` | S | Idempotent, checks uv/sshuttle |
-| P2 | Public/uni distribution | XS | Policy check first |
-| P2 | systemd user unit | M | Opt-in |
-| P3 | IPv6 handling | M | sshuttle is IPv4-only; document first |
-| P3 | Package builds | M | Only with demand |
+| 1 | A wrong password in the app is sent three times, because the askpass helper answers every retry. Can trigger login blocking. Set `NumberOfPasswordPrompts=1` when askpass is used. | S | 0.6 |
+| 2 | `--stop` while connecting leaves `ssh` running, which then keeps trying to log in. | S | 0.6 |
+| 3 | `askpass` ends up owned by root in the user's config directory, so a later `--pw-file` run as the user cannot rewrite it. | S | 0.6 |
+| 4 | Compiled `gui/__pycache__` files are tracked in git. | S | 0.6 |
+| 5 | Docs are stale: `--status` and the `vscode` profile are missing from the options table, and the idle-drop advice still points at `~/.ssh/config`. | S | 0.6 |
+| 6 | NTNU hosts reached over IPv6 bypass the tunnel, so an IPv6-capable internal site can fail while connected. | M | 0.7 |
+| 7 | With `--dns`, replies to IPv6 link-local clients fail (`failed to send DNS reply … Network is unreachable`). Effect on name lookup is not yet known. | M | 0.7 |
+| 8 | The app does not report a tunnel that drops, and nothing reconnects after sleep or a network change. | M | 0.7 |
+| 9 | Without a pidfile, `--status` and `--stop` match processes by name and login. | S | 0.7 |
+| 10 | The app runs `--status` on the UI thread every two seconds. | S | 0.7 |
+| 11 | A remembered `--route` or `--exclude` can only be removed by editing the config. | S | 0.7 |
+| 12 | sshuttle is installed from an unpinned git branch: an upstream change can break or alter what runs as root. | S | 0.7 |
+| 13 | The script and `~/.config/tbane/run` are user-writable but run as root. | M | 0.9 |
 
-Effort: XS < 1h, S ≈ half day, M ≈ 1–3 days.
+## Releases
+
+### 0.6: first real T-bane release
+
+Goal: everyone is on the fixed, renamed version.
+
+- [x] Connects when IPv4 or IPv6 is broken; keepalives
+- [x] `--status` and spinner are accurate; pidfile is kept
+- [x] One login dialog in the app, then the system prompt
+- [x] Username asked on first run
+- [x] New icons; connection tests in the README
+- [ ] Ask ansatt or stud on first run, together with the username (S)
+- [ ] Known problems 1–5
+- [ ] Run `tests/test_gui_auth.py` in CI (S)
+- [ ] Confirm a full tunnel on a real Mac: `full`, `web`, `llm`, `--stop`
+- [ ] Confirm the app on a computer without a fingerprint reader
+
+Done when: the README's *Verify* tests pass on one Linux and one Mac computer.
+
+### 0.7: reliable connection
+
+Goal: connect once and forget about it.
+
+- [ ] Detect a dropped tunnel and notify (M)
+- [ ] Optional reconnect after sleep or network change (M, needs 0.8 to avoid
+      asking for a password each time)
+- [ ] Decide on IPv6: route NTNU's IPv6 range, or document and detect it (M)
+- [ ] `tbane --check`: tests login host over IPv4 and IPv6, sshuttle version,
+      leftover processes, and whether traffic uses the tunnel (M)
+- [ ] Pin sshuttle to a tested commit (S)
+- [ ] Known problems 6–11
+
+Done when: a laptop survives sleep and a network change, or says clearly that
+it is disconnected; and `tbane --check` output is enough to diagnose a report.
+
+### 0.8: log in once
+
+Goal: fewer password prompts, and no NTNU password reaching root.
+
+- [ ] Open one SSH connection as the user (`ControlMaster`, `ControlPersist`)
+      and let sshuttle reuse it through `--ssh-cmd` (M)
+- [ ] `tbane --logout` closes it (S)
+- [ ] Use the same connection from the app, replacing the password file (M)
+- [ ] Document SSH keys, if NTNU allows them (S)
+- [ ] Remove the disabled password-saving code and its README section (S)
+
+Done when: reconnecting within eight hours asks for no NTNU password, and
+accounts with a second factor work.
+
+### 0.9: easy install
+
+Goal: install in two minutes from the README alone.
+
+- [ ] `install.sh`: installs the CLI, sshuttle, desktop entry and icons; safe
+      to rerun; `--uninstall` (M)
+- [ ] Install to a root-owned path, with the polkit policy matching it
+      (fixes problem 13) (M)
+- [ ] Homebrew tap for macOS (M)
+- [ ] COPR package for Fedora (M)
+- [ ] Man page (S)
+
+Done when: someone new to the project installs and connects without help, on
+both platforms.
+
+### 1.0
+
+- [ ] No open problems that stop someone connecting
+- [ ] Flags and config format considered stable
+- [ ] Used for a month by several people, both ansatt and stud, on Linux and
+      macOS
+
+## Later, only with demand
+
+- macOS menu bar app driving the same CLI
+- `systemd --user` unit or autostart
+- Connect on untrusted Wi-Fi, disconnect on campus
+- WSL notes; AUR and Flatpak packages
+- Other universities' login hosts
+
+## Not planned
+
+- Reimplementing the tunnel, or per-program routing
+- Storing the NTNU password
+- Changing the computer's login settings
+- Windows without WSL
 
 ## Risks
 
-| Risk | Impact | Mitigation |
-| --- | --- | --- |
-| Release sshuttle crashes on `--dns` | Tunnel dies | Prefer git-master; document; pin option |
-| `10.0.0.0/8` overlaps home/office LAN | Local devices unreachable | Warn + `--exclude`; detect default route |
-| `pkill -f` matches another sshuttle | Kills someone else's tunnel | PID file (`M1`) |
-| Password storage + 2FA | Auth failures, secret exposure | Saving disabled; ControlMaster design |
-| NTNU changes ranges/login hosts | Broken routing | Keep values in one place; doc how to override |
-| Running as root | Privilege risk | Launcher contains no secrets; small auditable script |
-| Repo license/ownership questions | Distribution friction | GPL-3.0; confirm personal-work status with NTNU if needed |
+| Risk | Response |
+| --- | --- |
+| NTNU changes login hosts, ranges or SSH rules | Keep values in one place; `--check` reports it |
+| NTNU requires a second factor on SSH | 0.8 design, which keeps a real prompt |
+| NTNU objects to tunnelling through the login hosts | Ask before promoting the tool widely |
+| sshuttle breaks or is abandoned | Pin a tested commit; keep the wrapper thin |
+| `10.0.0.0/8` overlaps a home or office network | Warning, `web` profile, `--exclude` |
 
 ## Open questions
 
-1. Does `login.ansatt.ntnu.no` ever require keyboard-interactive 2FA? If yes,
-   M2's ControlMaster design is mandatory, not optional.
-2. Are there NTNU ranges outside `129.241.0.0/16` and `10.0.0.0/8` that people
-   actually need (e.g. `128.39.0.0/16`)? Collect real examples before widening.
-3. Is publishing inside NTNU (GitLab) preferred over a public GitHub repo?
-4. Is WSL/macOS support in scope, or Linux-only?
+1. Do the login hosts ever ask for a second factor, and for whom?
+2. Is this use of the login hosts acceptable to NTNU's IT department?
+3. Does NTNU have internal-only services on IPv6, or outside
+   `129.241.0.0/16` and `10.0.0.0/8`?
+4. Why can a network refuse IPv4 SSH to the login host while IPv6 works? Seen
+   once, from a Mac; cause unknown.
 
-### M5 — GNOME front-end (started)
+## Working on it
 
-Goal: point-and-click for colleagues who don't want a terminal.
-
-- [x] `gui/tbane-gtk`: connect/disconnect via `pkexec`, profile and role
-      pickers, per-connection GUI password prompt (`--pw-file`), status
-      polling, notifications
-- [x] Status from the CLI (`tbane --status`, exact PID) instead of
-      `pgrep` guessing
-- [x] Optional polkit policy (`auth_admin_keep`) and security notes
-- [x] `.desktop` entry and an SVG icon; install instructions in
-      `gui/README.md`
-- [ ] Autostart option (XDG autostart) and connect-on-start
-- [ ] Decide packaging: repo + `install.sh`, COPR, or Flatpak (needs the
-      host-spawn workaround for sshuttle's firewall rules)
-- [ ] Status from the CLI (`--status --json`) instead of `pgrep` guessing
-
-### M6 — macOS support (started)
-
-The CLI is written portably (Bash 3.2 compatible, `dig`/`host` fallbacks for
-name resolution, `$TMPDIR`, `route`-based LAN warning). What is left:
-
-- [x] CI passes on macOS runners (bash 3.2): caught and fixed the
-      empty-array/`set -u` incompatibility
-- [ ] Verify on real Apple hardware: sshuttle `pf` method, `sudo` flow, all
-      profiles; especially `--dns` behaviour for `full`/`web`
-- [ ] Homebrew formula/tap (needs the repo public)
-- [ ] Optional: small SwiftUI menu-bar app driving the same CLI (same thin
-      front-end pattern as the GTK app)
-
-## How to contribute
-
-See [CONTRIBUTING](../CONTRIBUTING.md). Small PRs, one concern each; update
-the changelog and the docs that describe the changed behaviour.
+See [DEVELOPMENT](DEVELOPMENT.md) and [CONTRIBUTING](../CONTRIBUTING.md). Pick
+the first open item in the earliest release; tick it here in the same change.

@@ -397,7 +397,7 @@ Notes for macOS:
 - The wrapper uses `$TMPDIR` for its session files on macOS (no
   `XDG_RUNTIME_DIR`), and warns about local `10.x` networks via
   `route -n get default`.
-- Not yet verified on Apple hardware — see `docs/ROADMAP.md` (M6) for the
+- Not yet verified on Apple hardware — see `docs/ROADMAP.md` (0.6) for the
   checklist. The Homebrew formula and a possible menu-bar front-end are
   planned there too.
 
@@ -407,7 +407,7 @@ Notes for macOS:
 | --- | --- |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Control flow, the sudo/askpass design, security model, ADRs |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Local setup, manual test matrix, style, release process |
-| [docs/ROADMAP.md](docs/ROADMAP.md) | Development plan: milestones, backlog, risks |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | Development plan: known problems, releases, risks |
 | [CHANGELOG.md](CHANGELOG.md) | Version history |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to contribute |
 

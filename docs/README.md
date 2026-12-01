@@ -5,7 +5,7 @@
 | [README](../README.md) | Install, usage, options, troubleshooting |
 | [ARCHITECTURE](ARCHITECTURE.md) | How the wrapper works, design decisions, security model |
 | [DEVELOPMENT](DEVELOPMENT.md) | Local setup, manual test matrix, style, release process |
-| [ROADMAP](ROADMAP.md) | Development plan: milestones, backlog, risks |
+| [ROADMAP](ROADMAP.md) | Development plan: known problems, releases, risks |
 | [CHANGELOG](../CHANGELOG.md) | What changed, release by release |
 | [CONTRIBUTING](../CONTRIBUTING.md) | How to contribute |
 

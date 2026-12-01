@@ -103,7 +103,7 @@ queried from root: the runtime copy is produced in the user context before
 
 > Password saving is currently disabled (`SAVE_PASSWORD_ENABLED=0` in the
 > script). The code path remains for a future, safer design; see
-> [ROADMAP](ROADMAP.md#m2--credentials-without-footguns). While disabled, ssh
+> [ROADMAP](ROADMAP.md#08-log-in-once). While disabled, ssh
 > prompts on the terminal as usual. Front-ends (the GNOME app) use
 > `--pw-file` instead: a session file they create per connection, handed to
 > the same askpass machinery, never stored by the wrapper.
