@@ -139,8 +139,8 @@ expect_error "unknown role rejected" "--role expects" --role nope
 reset_config
 expect_run "role stud selects login.stud" "-r ${USER:-user}@login.stud.ntnu.no" --stud
 expect_run "role ansatt selects login.ansatt" "login.ansatt.ntnu.no" --ansatt
-expect_run "ssh is pinned to IPv4" "AddressFamily=inet"
-expect_run "ssh has a connect timeout" "ConnectTimeout=15"
+expect_absent "ssh may use IPv4 or IPv6" "AddressFamily"
+expect_run "ssh has a connect timeout" "ConnectTimeout=10"
 expect_run "ssh has keepalives" "ServerAliveInterval=30"
 expect_run "user is used" "-r alice@login.ansatt.ntnu.no" --user alice
 expect_error "bad user rejected" "--user expects a simple name" --user "bad user!"

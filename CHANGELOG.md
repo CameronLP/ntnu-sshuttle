@@ -8,9 +8,9 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are
 
 ### Fixed
 
-- Connecting no longer hangs for two minutes on networks with broken IPv6:
-  ssh uses IPv4, a connect timeout and keepalives (ssh runs as root, so
-  `~/.ssh/config` does not apply).
+- Connecting no longer hangs for two minutes when IPv4 or IPv6 is broken on
+  the network: ssh tries both with a 10-second timeout each, and uses
+  keepalives (ssh runs as root, so `~/.ssh/config` does not apply).
 - `--status` deleted the pidfile of a live tunnel, and reported UP while
   still connecting (now CONNECTING, exit 2).
 - GUI: spinner and buttons follow the operation in progress; closing the

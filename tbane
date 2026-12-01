@@ -638,11 +638,12 @@ unset PW
 
 # --- ssh command -------------------------------------------------------------
 # ssh runs as root here, so the user's ~/.ssh/config does not apply. The
-# login hosts publish AAAA records; on networks with broken IPv6, ssh would
-# hang ~2 minutes before trying IPv4, so use IPv4 and fail fast. Keepalives
-# detect a dead connection. A user-supplied -e/--ssh-cmd comes later on the
-# sshuttle command line and wins.
-SSH_CMD="ssh -o AddressFamily=inet -o ConnectTimeout=15"
+# login hosts have IPv4 and IPv6 addresses and either can be broken on a
+# given network. ssh tries them in turn; the timeout applies to each, so a
+# dead one costs seconds instead of ~2 minutes. Do not pin one family.
+# Keepalives detect a dead connection. A user-supplied -e/--ssh-cmd comes
+# later on the sshuttle command line and wins.
+SSH_CMD="ssh -o ConnectTimeout=10"
 SSH_CMD+=" -o ServerAliveInterval=30 -o ServerAliveCountMax=3"
 
 # --- root launcher ---------------------------------------------------------
