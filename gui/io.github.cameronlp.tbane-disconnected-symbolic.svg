@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- T-bane symbolic icon, not connected: empty tunnel portal with track. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <g fill="#222222">
+    <path d="M1 15V8a7 7 0 0 1 14 0v7h-2V8A5 5 0 0 0 3 8v7z"/>
+    <path d="M6 9h1.3L5.5 15H4zM10 9H8.700l1.800 6H12z"/>
+    <path d="M6 10.5h4v1H6zM5 13h6v1H5z"/>
+  </g>
+</svg>

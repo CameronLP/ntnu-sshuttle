@@ -32,6 +32,8 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
 APP_ID = "io.github.cameronlp.tbane"
 APP_NAME = "T-bane"
+ICON_CONNECTED = f"{APP_ID}-symbolic"
+ICON_DISCONNECTED = f"{APP_ID}-disconnected-symbolic"
 PROFILES = ["full", "web", "ssh", "llm", "vscode", "custom"]
 ROLES = ["ansatt", "stud"]
 
@@ -197,9 +199,14 @@ class Window(Adw.ApplicationWindow):
         self._busy = False
         remove_stale_secrets()
 
+        # Find the bundled icons even when they are not installed.
+        Gtk.IconTheme.get_for_display(Gdk.Display.get_default()).add_search_path(
+            os.path.dirname(os.path.realpath(__file__))
+        )
+
         # --- status --------------------------------------------------------
         self.status_icon = Gtk.Image(
-            icon_name="network-vpn-symbolic", pixel_size=64
+            icon_name=ICON_DISCONNECTED, pixel_size=64
         )
         self.status_title = Gtk.Label(label="Not connected")
         self.status_title.add_css_class("title-2")
@@ -353,6 +360,9 @@ class Window(Adw.ApplicationWindow):
             "down": ("Not connected",
                      "Campus-only NTNU services are unreachable."),
         }[state]
+        self.status_icon.set_from_icon_name(
+            ICON_CONNECTED if state == "up" else ICON_DISCONNECTED
+        )
         self.status_title.set_text(title)
         self.status_desc.set_text(detail or fallback)
         idle = not self._busy and self.cli is not None

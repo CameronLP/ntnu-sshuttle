@@ -19,7 +19,8 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are
 ### Changed
 
 - New app and symbolic icons following the GNOME HIG: a metro train in a
-  tunnel portal, replacing the roundel tile.
+  tunnel portal, replacing the roundel tile. The window shows the portal
+  with the train when connected and empty when not.
 - GUI: one dialog for the NTNU password, then the system prompt
   (fingerprint or password). The sudo fallback dialog is gone, and the
   computer password is no longer written to a temporary file.
