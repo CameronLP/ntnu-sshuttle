@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="gui/io.github.cameronlp.tbane.svg" width="128" height="128" alt="T-bane logo: a blue metro train in a tunnel">
+</p>
+
 # t-bane
 
 Reach NTNU's internal network from outside campus **without Cisco AnyConnect**,
