@@ -217,13 +217,67 @@ started by root via `sudo` and cannot read your keyring. `--stop` and
 
 ## Verify
 
+First check that the tunnel is up:
+
 ```bash
-curl -I https://innsida.ntnu.no                     # internal web
-getent hosts some-internal-host.somedep.ntnu.no     # NTNU DNS
+tbane --status          # UP (exit 0), CONNECTING (exit 2) or DOWN (exit 1)
+```
+
+### From outside NTNU
+
+```bash
+curl -4 -I https://innsida.ntnu.no                  # internal web
+getent hosts some-internal-host.somedep.ntnu.no     # NTNU DNS (full, web)
 ssh some-host.somedep.ntnu.no                       # direct, no jumphost
 ```
 
-Use `curl`/`ssh`, not `ping`: sshuttle only proxies TCP.
+Pick a host that fails without the tunnel; some NTNU sites are public.
+
+### From any network, including NTNU's
+
+On campus, Eduroam or another VPN, NTNU hosts answer with or without the
+tunnel, so reaching them proves nothing. Check the path instead.
+
+**Watch sshuttle accept the connection** (no extra account needed). Stop any
+running tunnel with `tbane --stop`, then in one terminal:
+
+```bash
+TBANE_PROFILE=llm tbane -v      # this run only; your saved profile is kept
+```
+
+When it says `Connected to server.`, run in another terminal:
+
+```bash
+curl -4 -sS -o /dev/null https://llm.hpc.ntnu.no    # should use the tunnel
+curl -4 -sS -o /dev/null https://example.com        # should not
+```
+
+The first command must add a line like this in the first terminal, and the
+second must not:
+
+```
+c : Accept TCP: 192.0.2.10:51234 -> 129.241.121.18:443.
+```
+
+No such line means the traffic went direct. Press Ctrl+C to stop.
+
+**Compare the source address** (also works with the GUI or `--daemon`). Use
+profile `full`, `web` or `ssh`, and any NTNU machine you can log in to other
+than the login host, for example Idun:
+
+```bash
+ssh USER@idun-login1.hpc.ntnu.no 'echo $SSH_CONNECTION'
+```
+
+The first address is where the connection came from. With the tunnel up it
+belongs to NTNU's login host; after `tbane --stop` it is your own. If it does
+not change, the tunnel is not being used.
+
+Notes:
+
+- Use `curl` or `ssh`, not `ping`: sshuttle does not carry ICMP.
+- Keep `-4`: tbane routes IPv4 only, and NTNU hosts reached over IPv6 bypass
+  the tunnel.
 
 ### Remote VS Code (Remote-SSH to lab machines)
 

@@ -16,10 +16,10 @@ Thanks for wanting to improve this. It is deliberately small, so the bar is
 ## Before opening a PR
 
 ```bash
-bash -n ntnu-vpn
-shellcheck ntnu-vpn          # if installed
-./ntnu-vpn --help
-./ntnu-vpn --dry-run
+bash -n tbane
+shellcheck tbane          # if installed
+./tbane --help
+./tbane --dry-run
 ```
 
 - Update `CHANGELOG.md` under `[Unreleased]`.
@@ -34,13 +34,13 @@ shellcheck ntnu-vpn          # if installed
 Include:
 
 - what you ran and the **full** output (redact usernames/hosts if needed),
-- `ntnu-vpn --dry-run` output,
+- `tbane --dry-run` output,
 - `~/.local/bin/sshuttle --version` (or `sshuttle --version`),
-- `cat ~/.config/ntnu-vpn/run` if the failure is inside sshuttle,
+- `cat ~/.config/tbane/run` if the failure is inside sshuttle,
 - OS and `ssh -V`.
 
 Never paste your password, API keys, or the contents of
-`~/.config/ntnu-vpn/password`.
+`~/.config/tbane/password`.
 
 ## Style
 
