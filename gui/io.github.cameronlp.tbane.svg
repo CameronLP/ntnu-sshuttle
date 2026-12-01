@@ -1,39 +1,36 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  T-bane app icon — Oslo T-bane metro roundel on an NTNU-blue field,
-  rendered in the GNOME isometric-extruded style.
+  T-bane app icon: a metro train in a tunnel portal. Follows the GNOME HIG:
+  128px canvas with margins, GNOME palette, object silhouette, front edge.
 -->
-<svg xmlns="http://www.w3.org/2000/svg" width="128" height="132" viewBox="0 0 128 132">
-  <!--
-    Base — raised NTNU-blue tile.
-    ViewBox expanded to 132 height so the 4px bottom extrusion isn't clipped.
-  -->
-    Front face (darker, offset), then top face.
-  -->
-  <rect x="0" y="4" width="128" height="128" rx="28" fill="#002d75"/>
-  <rect x="0" y="0" width="128" height="128" rx="28" fill="#003DA5"/>
-
-  <!--
-    White ring — extruded look.
-    Front face (darker/offset) drawn first, then top face.
-  -->
-  <rect x="24" y="24" width="80" height="80" rx="20" fill="#c0bfbc"/>
-  <rect x="24" y="24" width="80" height="80" rx="20" fill="#ffffff"/>
-
-  <!--
-    NTNU-blue disc inside the ring — also extruded.
-    Front face (darker blue), then top face.
-  -->
-  <rect x="36" y="36" width="56" height="56" rx="14" fill="#002d75"/>
-  <rect x="36" y="36" width="56" height="56" rx="14" fill="#003DA5"/>
-
-  <!--
-    Bold white T — Oslo T-bane style.
-    Horizontal bar with rounded ends, vertical stem with sharp top
-    (flush against bar) and rounded bottom.
-  -->
-  <g fill="#FFFFFF">
-    <rect x="44" y="45" width="40" height="11" rx="3"/>
-    <path d="M59 56 L69 56 L69 80 A3 3 0 0 1 66 83 L62 83 A3 3 0 0 1 59 80 Z"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="edge" x1="12" x2="116" y1="0" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#949390"/>
+      <stop offset=".06" stop-color="#c0bfbc"/>
+      <stop offset=".14" stop-color="#949390"/>
+      <stop offset=".86" stop-color="#949390"/>
+      <stop offset=".94" stop-color="#c0bfbc"/>
+      <stop offset="1" stop-color="#949390"/>
+    </linearGradient>
+  </defs>
+  <!-- portal: front edge, then face -->
+  <path d="M12 64a52 52 0 0 1 104 0v48a8 8 0 0 1-8 8H20a8 8 0 0 1-8-8z" fill="url(#edge)"/>
+  <path d="M12 60a52 52 0 0 1 104 0v48a8 8 0 0 1-8 8H20a8 8 0 0 1-8-8z" fill="#deddda"/>
+  <!-- bore -->
+  <path d="M24 108V60a40 40 0 0 1 80 0v48z" fill="#241f31"/>
+  <path d="M24 108V60a40 40 0 0 1 80 0v4a40 40 0 0 0-80 0v44z" fill="#000" fill-opacity=".35"/>
+  <!-- track bed -->
+  <path d="M24 98h80v10H24z" fill="#5e5c64"/>
+  <path d="M40 98h6l-4 10h-8zM88 98h-6l4 10h8z" fill="#c0bfbc"/>
+  <!-- train: front edge, then face -->
+  <path d="M36 56a18 18 0 0 1 18-18h20a18 18 0 0 1 18 18v38a8 8 0 0 1-8 8H44a8 8 0 0 1-8-8z" fill="#1a5fb4"/>
+  <path d="M36 52a18 18 0 0 1 18-18h20a18 18 0 0 1 18 18v38a8 8 0 0 1-8 8H44a8 8 0 0 1-8-8z" fill="#3584e4"/>
+  <!-- windscreen with reflection -->
+  <path d="M42 54a12 12 0 0 1 12-12h20a12 12 0 0 1 12 12v12a4 4 0 0 1-4 4H46a4 4 0 0 1-4-4z" fill="#1a5fb4"/>
+  <path d="M44 55a11 11 0 0 1 11-11h18a11 11 0 0 1 11 11v10a3 3 0 0 1-3 3H47a3 3 0 0 1-3-3z" fill="#99c1f1"/>
+  <path d="M73 44a11 11 0 0 1 11 11v10a3 3 0 0 1-3 3H60l12-24z" fill="#c7dff8"/>
+  <!-- headlights -->
+  <circle cx="48" cy="84" r="6" fill="#1a5fb4"/><circle cx="80" cy="84" r="6" fill="#1a5fb4"/>
+  <circle cx="48" cy="83" r="5" fill="#f8e45c"/><circle cx="80" cy="83" r="5" fill="#f8e45c"/>
 </svg>
