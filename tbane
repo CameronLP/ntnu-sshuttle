@@ -118,7 +118,7 @@ Password:
                            (for front-ends; the file is never stored)
 
 Other:
-  --status                show whether the tunnel is up (exit 0 = up)
+  --status                show whether the tunnel is up (exit 0 = up, 2 = connecting)
   --stop                 stop a running tunnel
   --dry-run                print the sshuttle command and exit
   --version               print the version
@@ -421,7 +421,8 @@ LOGIN=${LOGIN_OVERRIDE:-$LOGIN_USER@$HOST}
 
 # --- stop ------------------------------------------------------------------
 pid_alive() {
-    ps -p "$1" -o pid= 2>/dev/null | grep -qx "$1"
+    # Exit status only: ps pads the printed pid, so matching its output fails.
+    ps -p "$1" >/dev/null 2>&1
 }
 
 stale_pid() {
@@ -438,6 +439,10 @@ if ((STATUS)); then
     if [[ -n $pid ]] && pid_alive "$pid"; then
         echo "tbane: tunnel UP (pid $pid, login $LOGIN, profile $PROFILE)"
         exit 0
+    elif pgrep -f "^sudo .*tbane/run .*--pidfile" >/dev/null 2>&1; then
+        # sudo only returns once sshuttle has connected and daemonized.
+        echo "tbane: tunnel CONNECTING (login $LOGIN, profile $PROFILE)"
+        exit 2
     elif pgrep -f "sshuttle.*-r $LOGIN" >/dev/null 2>&1; then
         echo "tbane: tunnel UP (matched by process list; login $LOGIN)"
         exit 0
@@ -595,6 +600,15 @@ if [[ -n $PW ]]; then
 fi
 unset PW
 
+# --- ssh command -------------------------------------------------------------
+# ssh runs as root here, so the user's ~/.ssh/config does not apply. The
+# login hosts publish AAAA records; on networks with broken IPv6, ssh would
+# hang ~2 minutes before trying IPv4, so use IPv4 and fail fast. Keepalives
+# detect a dead connection. A user-supplied -e/--ssh-cmd comes later on the
+# sshuttle command line and wins.
+SSH_CMD="ssh -o AddressFamily=inet -o ConnectTimeout=15"
+SSH_CMD+=" -o ServerAliveInterval=30 -o ServerAliveCountMax=3"
+
 # --- root launcher ---------------------------------------------------------
 # sudo resets the environment, so bake the settings into a small launcher
 # script rather than relying on --preserve-env (which needs SETENV rights).
@@ -613,7 +627,7 @@ chmod 700 "$CONFIG_DIR"
         echo 'export SSH_ASKPASS_REQUIRE=force'
         printf 'export DISPLAY=%q\n' "${DISPLAY:-:0}"
     fi
-    printf 'exec %q -r %q' "$SSHUTTLE" "$LOGIN"
+    printf 'exec %q -e %q -r %q' "$SSHUTTLE" "$SSH_CMD" "$LOGIN"
     for opt in "${SSHUTTLE_OPTS[@]}"; do
         printf ' %q' "$opt"
     done

@@ -139,6 +139,9 @@ expect_error "unknown role rejected" "--role expects" --role nope
 reset_config
 expect_run "role stud selects login.stud" "-r ${USER:-user}@login.stud.ntnu.no" --stud
 expect_run "role ansatt selects login.ansatt" "login.ansatt.ntnu.no" --ansatt
+expect_run "ssh is pinned to IPv4" "AddressFamily=inet"
+expect_run "ssh has a connect timeout" "ConnectTimeout=15"
+expect_run "ssh has keepalives" "ServerAliveInterval=30"
 expect_run "user is used" "-r alice@login.ansatt.ntnu.no" --user alice
 expect_error "bad user rejected" "--user expects a simple name" --user "bad user!"
 out=$(TBANE_LOGIN=bob@host.example runner_for --profile full)
@@ -173,6 +176,11 @@ if [[ $out == "tbane "* ]]; then ok "--version prints name and number"; else bad
 out=$("$CLI" --status 2>&1)
 status=$?
 if [[ $status -ne 0 && $out == *"DOWN"* ]]; then ok "--status reports DOWN when not running"; else bad "--status reports DOWN when not running" "status $status: $out"; fi
+mkdir -p "$XDG_CONFIG_HOME/tbane"
+echo $$ >"$XDG_CONFIG_HOME/tbane/tbane.pid"
+out=$("$CLI" --status 2>&1)
+if [[ $out == *"UP (pid $$,"* && -f $XDG_CONFIG_HOME/tbane/tbane.pid ]]; then ok "--status trusts a live pidfile"; else bad "--status trusts a live pidfile" "$out"; fi
+rm -f "$XDG_CONFIG_HOME/tbane/tbane.pid"
 out=$("$CLI" --dry-run --daemon --profile ssh 2>&1)
 if [[ $out == *"--pidfile"* && $out == *"tbane.pid"* ]]; then ok "--daemon gets a pidfile"; else bad "--daemon gets a pidfile" "got: $out"; fi
 out=$("$CLI" --dry-run --profile ssh 2>&1)
