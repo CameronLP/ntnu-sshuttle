@@ -10,12 +10,13 @@ tbane script; this app only drives it:
     pkexec tbane --profile P --role R --user U --pw-file F --daemon
     pkexec tbane --stop
 
-If pkexec authentication fails (for example because no fingerprint sensor
-is available), the app falls back to sudo with a GUI password prompt.
+Authorization is the system prompt (pkexec): fingerprint or password,
+whatever this computer is set up to ask for.
 
-Requirements: GTK4, libadwaita, PyGObject, pkexec (polkit) or sudo.
+Requirements: GTK4, libadwaita, PyGObject, pkexec (polkit).
 See gui/README.md for details and the security notes.
 """
+import glob
 import os
 import shutil
 import subprocess
@@ -136,6 +137,20 @@ def config_value(key, default):
     return default
 
 
+def remove_stale_secrets():
+    """Delete sudo password files left behind by older versions."""
+    base = os.environ.get("XDG_RUNTIME_DIR", tempfile.gettempdir())
+    for kind in ("pw", "askpass"):
+        pattern = os.path.join(
+            glob.escape(base), f"tbane-sudo-{kind}-{os.getuid()}-*"
+        )
+        for path in glob.glob(pattern):
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+
+
 def find_cli():
     """Locate tbane: repo sibling, same directory, then PATH."""
     here = os.path.dirname(os.path.realpath(__file__))
@@ -146,7 +161,7 @@ def find_cli():
     ]
     for cand in candidates:
         if cand and os.path.isfile(cand) and os.access(cand, os.X_OK):
-            return cand
+            return os.path.realpath(cand)
     return None
 
 
@@ -179,6 +194,8 @@ class Window(Adw.ApplicationWindow):
         self.pending_role = None
         self.pending_user = None
         self._connect_polls = 0
+        self._busy = False
+        remove_stale_secrets()
 
         # --- status --------------------------------------------------------
         self.status_icon = Gtk.Image(
@@ -311,7 +328,7 @@ class Window(Adw.ApplicationWindow):
 
     # --- helpers ------------------------------------------------------------
     def tunnel_state(self):
-        """(up, detail) from the CLI's --status (exit 0 = up)."""
+        """(state, detail) from --status: "up", "connecting" or "down"."""
         if self.cli:
             try:
                 proc = subprocess.run(
@@ -321,40 +338,46 @@ class Window(Adw.ApplicationWindow):
                     check=False,
                 )
                 detail = (proc.stdout or proc.stderr or "").strip()
-                return proc.returncode == 0, detail
+                state = {0: "up", 2: "connecting"}.get(proc.returncode, "down")
+                return state, detail
             except OSError:
                 pass
-        return tunnel_running(), ""
+        return ("up" if tunnel_running() else "down"), ""
 
     def refresh_status(self, *_):
-        running, detail = self.tunnel_state()
-        self.status_title.set_text("Connected" if running else "Not connected")
-        self.status_desc.set_text(
-            detail
-            or (
-                "NTNU traffic is routed through the login host."
-                if running
-                else "Campus-only NTNU services are unreachable."
-            )
-        )
-        self.connect_btn.set_sensitive(not running and self.cli is not None)
-        self.disconnect_btn.set_sensitive(running)
+        state, detail = self.tunnel_state()
+        title, fallback = {
+            "up": ("Connected",
+                   "NTNU traffic is routed through the login host."),
+            "connecting": ("Connecting…", "Waiting for the NTNU login host."),
+            "down": ("Not connected",
+                     "Campus-only NTNU services are unreachable."),
+        }[state]
+        self.status_title.set_text(title)
+        self.status_desc.set_text(detail or fallback)
+        idle = not self._busy and self.cli is not None
+        self.connect_btn.set_sensitive(idle and state == "down")
+        self.disconnect_btn.set_sensitive(idle and state != "down")
         # Update the default widget so Enter does the right thing
-        self.set_default_widget(self.disconnect_btn if running else self.connect_btn)
+        self.set_default_widget(
+            self.connect_btn if state == "down" else self.disconnect_btn
+        )
         return GLib.SOURCE_CONTINUE
 
     def set_busy(self, busy):
-        if busy:
-            self.spinner.set_visible(True)
-            self.spinner.start()
-        else:
-            self.spinner.stop()
-            self.spinner.set_visible(False)
+        self._busy = busy
+        self.spinner.set_visible(busy)
+        self.spinner.set_spinning(busy)
+        self.refresh_status()
 
     def notify(self, title, body):
+        # The window has no application once it has been closed.
+        app = self.get_application() or Gio.Application.get_default()
+        if app is None:
+            return
         note = Gio.Notification.new(title)
         note.set_body(body)
-        self.get_application().send_notification(APP_ID, note)
+        app.send_notification(APP_ID, note)
 
     def error_dialog(self, message):
         dlg = Adw.MessageDialog(
@@ -541,93 +564,52 @@ class Window(Adw.ApplicationWindow):
 
         threading.Thread(target=worker, daemon=True).start()
 
-    # --- privilege escalation fallback ---------------------------------------
-    def _make_sudo_askpass(self, password):
-        """Create temporary SUDO_ASKPASS helper that prints password."""
-        temp_dir = os.environ.get("XDG_RUNTIME_DIR", tempfile.gettempdir())
-        pw_file = os.path.join(
-            temp_dir, f"tbane-sudo-pw-{os.getuid()}-{os.getpid()}.tmp"
-        )
-        askpass = os.path.join(
-            temp_dir, f"tbane-sudo-askpass-{os.getuid()}-{os.getpid()}.sh"
-        )
-
-        fd = os.open(pw_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w") as fh:
-            fh.write(password)
-        os.chmod(pw_file, 0o600)
-
-        with open(askpass, "w") as fh:
-            fh.write(f'#!/bin/sh\ncat "{pw_file}"\n')
-        os.chmod(askpass, 0o700)
-
-        return askpass, pw_file
-
-    def _cleanup_sudo_askpass(self, askpass, pw_file):
-        for f in (askpass, pw_file):
-            try:
-                os.unlink(f)
-            except OSError:
-                pass
-
-    def offer_sudo_fallback(self, original_error, cmd, done):
-        dlg = Adw.MessageDialog(
-            transient_for=self,
-            modal=True,
-            heading="Authentication failed",
-            body=(
-                f"{original_error}\n\n"
-                "Unable to authenticate with the system dialog. "
-                "Enter your computer password below to continue with sudo:"
-            ),
-        )
-        self.sudo_pw_entry = Gtk.Entry(visibility=False, hexpand=True)
-        self.sudo_pw_entry.set_input_purpose(Gtk.InputPurpose.PASSWORD)
-        self.sudo_pw_entry.connect("activate", lambda *_: dlg.choose_response("sudo"))
-        dlg.set_extra_child(self.sudo_pw_entry)
-        dlg.add_response("cancel", "Cancel")
-        dlg.add_response("sudo", "Authenticate")
-        dlg.set_response_appearance("sudo", Adw.ResponseAppearance.SUGGESTED)
-        dlg.set_default_response("sudo")
-        dlg.connect(
-            "response", lambda d, r: self.on_sudo_response(d, r, cmd, done)
-        )
-        dlg.present()
-
-    def on_sudo_response(self, dlg, response, cmd, done):
-        password = self.sudo_pw_entry.get_text() if response == "sudo" else ""
-        dlg.destroy()
-        self.sudo_pw_entry = None
-        if not password:
-            done(1, "", "Authentication cancelled")
-            return
-        self._run_sudo(cmd, password, done)
-
-    def _run_sudo(self, cmd, password, done):
-        askpass, pw_file = self._make_sudo_askpass(password)
-        del password
-
-        def sudo_done(code, out, err):
-            self._cleanup_sudo_askpass(askpass, pw_file)
-            done(code, out, err)
-
-        self.run_async(
-            ["sudo", "-A"] + cmd, sudo_done, env={"SUDO_ASKPASS": askpass}
-        )
-
+    # --- authorization --------------------------------------------------------
     def run_privileged(self, cmd, done):
-        """Run cmd with elevated privileges. Try pkexec first, fall back to sudo."""
-        def pkexec_done(code, out, err):
-            if code == 0:
-                done(0, out, err)
-                return
-            msg = err or f"pkexec exited with status {code}."
-            self.offer_sudo_fallback(msg, cmd, done)
+        """Run cmd through pkexec; call done(auth_error, code, out, err).
 
-        self.run_async(["pkexec"] + cmd, pkexec_done)
+        auth_error is None when the system prompt authorized the command.
+        """
+        def finished(code, out, err):
+            auth_error = {
+                126: "The system prompt was dismissed.",
+                127: "The system prompt did not authorize T-bane.",
+            }.get(code)
+            done(auth_error, code, out, err)
+
+        self.run_async(["pkexec"] + cmd, finished)
+
+    def login_dialog(self, heading, body, action, on_submit, ntnu_password=""):
+        """Ask for the NTNU password; calls on_submit(ntnu_password)."""
+        dlg = Adw.AlertDialog(heading=heading, body=body)
+        row = Adw.PasswordEntryRow(title="NTNU password", activates_default=True)
+        row.set_text(ntnu_password)
+        group = Adw.PreferencesGroup()
+        group.add(row)
+        dlg.set_extra_child(group)
+
+        def update(*_):
+            dlg.set_response_enabled("ok", bool(row.get_text()))
+
+        dlg.add_response("cancel", "Cancel")
+        dlg.add_response("ok", action)
+        dlg.set_response_appearance("ok", Adw.ResponseAppearance.SUGGESTED)
+        dlg.set_default_response("ok")
+        dlg.set_close_response("cancel")
+        row.connect("changed", update)
+        dlg.connect(
+            "response",
+            lambda _d, r: on_submit(row.get_text()) if r == "ok" else None,
+        )
+        update()
+        dlg.set_focus(row)
+        dlg.present(self)
+        return dlg
 
     # --- connect / disconnect ------------------------------------------------
     def on_connect(self, *_):
+        if self._busy:
+            return
         if not self.cli:
             self.error_dialog(
                 "Could not find the tbane script. Run this from the "
@@ -641,87 +623,48 @@ class Window(Adw.ApplicationWindow):
         if not self.pending_user:
             self.error_dialog("Enter your NTNU username first.")
             return
+        self.ask_connect()
 
+    def ask_connect(self, ntnu_password="", error=None):
         # Already running? Never a silent no-op — that made profile
         # switches look connected when the old tunnel was still up.
-        if self.tunnel_state()[0]:
-            self.offer_switch()
-            return
-        self.ask_password()
-
-    def offer_switch(self, *_):
-        dlg = Adw.MessageDialog(
-            transient_for=self,
-            modal=True,
-            heading="Tunnel already running",
-            body=(f"A tunnel is already up. Switch to profile "
-                  f"{self.pending_profile} ({self.pending_role} login)? "
-                  "The current tunnel is stopped first."),
+        switching = self.tunnel_state()[0] != "down"
+        body = (f"Profile {self.pending_profile}, {self.pending_user} "
+                f"({self.pending_role} login).")
+        if switching:
+            body += " The current tunnel is stopped first."
+        self.login_dialog(
+            "Switch tunnel" if switching else "Connect to NTNU",
+            error or body,
+            "Stop and Reconnect" if switching else "Connect",
+            self.stop_then_start if switching else self.start_tunnel,
+            ntnu_password=ntnu_password,
         )
-        dlg.add_response("cancel", "Keep current")
-        dlg.add_response("switch", "Stop and Reconnect")
-        dlg.set_response_appearance("switch", Adw.ResponseAppearance.SUGGESTED)
-        dlg.connect("response", self.on_switch_response)
-        dlg.present()
 
-    def on_switch_response(self, dlg, response):
-        dlg.destroy()
-        if response != "switch":
-            return
+    def stop_then_start(self, ntnu_password):
+        def stopped(auth_error, code, out, err):
+            self.set_busy(False)
+            if auth_error:
+                self.ask_connect(ntnu_password, auth_error)
+            elif code != 0:
+                self.error_dialog(
+                    err or f"Could not stop the running tunnel (exit {code})."
+                )
+            else:
+                self.start_tunnel(ntnu_password)
+
         self.set_busy(True)
-        self.run_privileged([self.cli, "--stop"], self.switch_stopped)
+        self.run_privileged([self.cli, "--stop"], stopped)
 
-    def switch_stopped(self, code, out, err):
-        self.set_busy(False)
-        try:
-            os.unlink(self.pw_path)
-        except OSError:
-            pass
-        if code != 0:
-            self.refresh_status()
-            self.error_dialog(
-                err or f"Could not stop the running tunnel (exit {code})."
-            )
-            return
-        self.ask_password()
-
-    def ask_password(self):
-        dlg = Adw.MessageDialog(
-            transient_for=self,
-            modal=True,
-            heading="NTNU password",
-            body=f"Password for {self.pending_user} (asked once per "
-                 "connection, never stored):",
-        )
-        self.pw_entry = Gtk.Entry(visibility=False, hexpand=True)
-        self.pw_entry.set_input_purpose(Gtk.InputPurpose.PASSWORD)
-        self.pw_entry.connect("activate", lambda *_: dlg.choose_response("connect"))
-        dlg.set_extra_child(self.pw_entry)
-        dlg.add_response("cancel", "Cancel")
-        dlg.add_response("connect", "Connect")
-        dlg.set_response_appearance("connect", Adw.ResponseAppearance.SUGGESTED)
-        dlg.set_default_response("connect")
-        dlg.connect("response", self.on_password_response)
-        dlg.present()
-
-    def on_password_response(self, dlg, response):
-        password = self.pw_entry.get_text() if response == "connect" else ""
-        dlg.destroy()
-        self.pw_entry = None
-        if not password:
-            return
-        self.start_tunnel(password)
-
-    def start_tunnel(self, password):
+    def start_tunnel(self, ntnu_password):
         try:
             fd = os.open(self.pw_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
             with os.fdopen(fd, "w") as fh:
-                fh.write(password)
+                fh.write(ntnu_password)
             os.chmod(self.pw_path, 0o600)
         except OSError as exc:
             self.error_dialog(f"Could not prepare the session password file: {exc}")
             return
-        del password
 
         cmd = [
             self.cli,
@@ -731,25 +674,39 @@ class Window(Adw.ApplicationWindow):
             "--pw-file", self.pw_path,
             "--daemon",
         ]
+
+        def started(auth_error, code, out, err):
+            # sshuttle logs in before it daemonizes: the file is done with.
+            self.remove_pw_file()
+            if auth_error:
+                self.set_busy(False)
+                self.ask_connect(ntnu_password, auth_error)
+                return
+            self.connect_done(code, out, err)
+
         self.set_busy(True)
-        self.run_privileged(cmd, self.connect_done)
+        self.run_privileged(cmd, started)
+
+    def remove_pw_file(self):
+        try:
+            os.unlink(self.pw_path)
+        except OSError:
+            pass
 
     def connect_done(self, code, out, err):
         # Privileged run + --daemon returning only means sshuttle forked;
         # confirm the tunnel actually came up before declaring success.
         if code != 0:
             self.set_busy(False)
-            self.refresh_status()
             self.error_dialog(err or f"tbane exited with status {code}.")
             return
         self._connect_polls = 0
-        GLib.timeout_add_seconds(1, self.poll_connect)
+        if self.poll_connect() == GLib.SOURCE_CONTINUE:
+            GLib.timeout_add_seconds(1, self.poll_connect)
 
     def poll_connect(self):
-        up, _ = self.tunnel_state()
-        if up:
+        if self.tunnel_state()[0] == "up":
             self.set_busy(False)
-            self.refresh_status()
             self.notify(
                 "T-bane connected",
                 f"Profile {self.pending_profile} as {self.pending_user} "
@@ -759,7 +716,6 @@ class Window(Adw.ApplicationWindow):
         self._connect_polls += 1
         if self._connect_polls >= 15:
             self.set_busy(False)
-            self.refresh_status()
             self.error_dialog(
                 "The tunnel did not come up within 15 seconds. Check "
                 "`tbane --status`, or run `tbane -v` in a terminal "
@@ -769,22 +725,23 @@ class Window(Adw.ApplicationWindow):
         return GLib.SOURCE_CONTINUE
 
     def on_disconnect(self, *_):
-        if not self.cli:
+        if not self.cli or self._busy:
             return
-        self.set_busy(True)
-        self.run_privileged([self.cli, "--stop"], self.disconnect_done)
 
-    def disconnect_done(self, code, out, err):
-        self.set_busy(False)
-        self.refresh_status()
-        if code != 0:
-            self.error_dialog(err or f"tbane exited with status {code}.")
-            return
-        try:
-            os.unlink(self.pw_path)
-        except OSError:
-            pass
-        self.notify("T-bane disconnected", "Routes through NTNU were removed.")
+        def stopped(auth_error, code, out, err):
+            self.set_busy(False)
+            if auth_error:
+                if code != 126:  # dismissing the prompt is simply a cancel
+                    self.error_dialog(auth_error)
+                return
+            if code != 0:
+                self.error_dialog(err or f"tbane exited with status {code}.")
+                return
+            self.remove_pw_file()
+            self.notify("T-bane disconnected", "Routes through NTNU were removed.")
+
+        self.set_busy(True)
+        self.run_privileged([self.cli, "--stop"], stopped)
 
 
 class App(Adw.Application):

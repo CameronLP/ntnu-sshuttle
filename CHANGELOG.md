@@ -6,8 +6,23 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are
 
 ## [Unreleased]
 
+### Fixed
+
+- Connecting no longer hangs for two minutes on networks with broken IPv6:
+  ssh uses IPv4, a connect timeout and keepalives (ssh runs as root, so
+  `~/.ssh/config` does not apply).
+- `--status` deleted the pidfile of a live tunnel, and reported UP while
+  still connecting (now CONNECTING, exit 2).
+- GUI: spinner and buttons follow the operation in progress; closing the
+  window before the tunnel is up no longer crashes the notification.
+
 ### Changed
 
+- New app and symbolic icons following the GNOME HIG: a metro train in a
+  tunnel portal, replacing the roundel tile.
+- GUI: one dialog for the NTNU password, then the system prompt
+  (fingerprint or password). The sudo fallback dialog is gone, and the
+  computer password is no longer written to a temporary file.
 - **Project renamed to T-bane** — the tool is unofficial, so neither the
   GUI app name nor the commands carry "NTNU" anymore. Renames: command
   `ntnu-vpn` → `tbane`, GUI `gui/ntnu-vpn-gtk` → `gui/tbane-gtk`, config

@@ -22,7 +22,6 @@ role, prompts for the password, and shows status.
 - Linux with GTK4, libadwaita and PyGObject
   (Fedora: `sudo dnf install python3-gobject gtk4 libadwaita`)
 - `pkexec` (polkit) — part of any desktop install
-- `sudo` — fallback when pkexec authentication fails (e.g. no fingerprint sensor)
 - the `tbane` script (found automatically: repo sibling, same dir, PATH)
 
 ## Run
@@ -53,8 +52,9 @@ sed "s|^Exec=.*|Exec=$PWD/gui/tbane-gtk|" \
 
 ## How it works
 
-1. **Connect** opens a password dialog. The password is written to
-   `$XDG_RUNTIME_DIR/tbane-gtk-$UID.pw` (mode 600, tmpfs, gone at logout).
+1. **Connect** opens one login dialog. The NTNU password is written to
+   `$XDG_RUNTIME_DIR/tbane-gtk-$UID.pw` (mode 600, tmpfs) and
+   deleted as soon as the connection attempt finishes.
 2. The app runs
    `pkexec tbane --profile P --role R --user U --pw-file <file> --daemon`.
    The **username** comes from the entry in the window (prefilled from the
@@ -63,15 +63,13 @@ sed "s|^Exec=.*|Exec=$PWD/gui/tbane-gtk|" \
      needs root for firewall rules. Under pkexec the CLI runs as root, so it
      reads `SUDO_USER` to relocate to *your* config and find *your*
      sshuttle — no root-owned copies of your settings are created.
-   - If pkexec fails (fingerprint unavailable, dialog cancelled, etc.), the
-     app falls back to `sudo -A` with a temporary `SUDO_ASKPASS` helper that
-     asks for your computer password in a GNOME dialog.
+   - The prompt asks for whatever the computer is set up for: fingerprint
+     where one is enrolled, otherwise the password.
    - `--pw-file` makes the CLI point `SSH_ASKPASS` at the session file for
      this run only — nothing is stored, unlike the disabled keyring saving.
    - `--daemon` backgrounds sshuttle; the app returns immediately.
-3. **Status** is polled every two seconds (`pgrep` on the sshuttle process).
-4. **Disconnect** runs `pkexec tbane --stop` (with the same sudo fallback) and
-   deletes the session file.
+3. **Status** is polled every two seconds (`tbane --status`).
+4. **Disconnect** runs `pkexec tbane --stop`.
 
 ## polkit policy (optional, recommended)
 
@@ -87,7 +85,7 @@ sudo cp gui/io.github.cameronlp.tbane.policy /usr/share/polkit-1/actions/
 ## Security notes
 
 - The session password file lives on tmpfs under your runtime directory with
-  mode 600, is deleted on disconnect, and is never copied anywhere else.
+  mode 600, is deleted once the connection attempt finishes, and is never copied anywhere else.
 - `pkexec` runs a **user-writable** script as root. On a single-user laptop
   this is the same trust decision as `sudo tbane`, but on multi-user
   machines install the script to a root-owned path (e.g.
