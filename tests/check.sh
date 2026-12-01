@@ -154,6 +154,9 @@ cfg=$(cat "$XDG_CONFIG_HOME/tbane/config" 2>/dev/null)
 for want in "PROFILE=web" "USER_NAME=alice" "ROLE=stud"; do
     if [[ $cfg == *"$want"* ]]; then ok "config persists $want"; else bad "config persists $want" "config: $cfg"; fi
 done
+rm -f "$XDG_CONFIG_HOME/tbane/config"
+"$CLI" --dry-run --profile web >/dev/null 2>&1
+if grep -qx 'USER_NAME=' "$XDG_CONFIG_HOME/tbane/config"; then ok "guessed username is not saved"; else bad "guessed username is not saved" "$(cat "$XDG_CONFIG_HOME/tbane/config")"; fi
 out=$(TBANE_PROFILE=ssh runner_for)
 if [[ $out != *"--dns"* ]]; then ok "TBANE_PROFILE env beats config"; else bad "TBANE_PROFILE env beats config" "$out"; fi
 out=$(TBANE_USER=zed runner_for --profile full)

@@ -66,8 +66,8 @@ tbane --dry-run          # print what would run
 tbane --help
 ```
 
-The first run asks for nothing but your sudo password (and NTNU's password on
-the SSH prompt). Ctrl+C stops a foreground tunnel.
+The first run in a terminal asks for your NTNU username and remembers it. Every
+run asks for your sudo password (and NTNU's password on the SSH prompt). Ctrl+C stops a foreground tunnel.
 
 ## Profiles — choose what goes through the tunnel
 
@@ -123,8 +123,7 @@ tbane --stud             # login.stud.ntnu.no
 ```
 
 The choice **persists** in `~/.config/tbane/config`, so you only pass it
-once. `--user NAME` sets the NTNU username (default: your local `$USER`) and
-persists too. Environment variables override the config, flags override both:
+once. `--user NAME` sets or changes the NTNU username and persists too. Environment variables override the config, flags override both:
 
 | Layer | Role | Username |
 | --- | --- | --- |

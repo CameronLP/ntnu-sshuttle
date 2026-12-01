@@ -63,6 +63,8 @@ LLM_HOST=${TBANE_LLM_HOST:-llm.hpc.ntnu.no}
 
 ROLE=ansatt
 LOGIN_USER=${USER:-$(id -un)}
+# 1 once the username comes from config, environment or --user, not a guess.
+USER_KNOWN=0
 LOGIN_OVERRIDE=${TBANE_LOGIN:-}
 PROFILE=full
 # GUI-only setting (appearance); the CLI preserves it untouched.
@@ -108,7 +110,7 @@ Role (remembered):
   --ansatt                 use login.ansatt.ntnu.no (default)
   --stud                   use login.stud.ntnu.no
   --role ansatt|stud       same, explicit form
-  --user NAME              NTNU username (default: \$USER)
+  --user NAME              NTNU username (asked on first run)
 
 Password:
   --save-password          disabled for now (see docs/ROADMAP.md)
@@ -142,7 +144,12 @@ load_config() {
     while IFS='=' read -r key val; do
         case $key in
             ROLE) ROLE=$val ;;
-            USER_NAME) LOGIN_USER=$val ;;
+            USER_NAME)
+                if [[ -n $val ]]; then
+                    LOGIN_USER=$val
+                    USER_KNOWN=1
+                fi
+                ;;
             PROFILE) PROFILE=$val ;;
             STYLE) STYLE=$val ;;
             ROUTES)
@@ -164,15 +171,37 @@ load_config() {
 }
 
 save_config() {
+    # Never save a guessed username: it would stop us from asking later.
+    local user_name=
+    ((USER_KNOWN)) && user_name=$LOGIN_USER
     mkdir -p "$CONFIG_DIR"
     chmod 700 "$CONFIG_DIR"
     printf 'ROLE=%s\nUSER_NAME=%s\nPROFILE=%s\n' \
-        "$ROLE" "$LOGIN_USER" "$PROFILE" >"$CONFIG_FILE"
+        "$ROLE" "$user_name" "$PROFILE" >"$CONFIG_FILE"
     printf 'ROUTES=%s\nEXCLUDE=%s\nSTYLE=%s\n' \
         "$(IFS=,; echo "${EXTRA_ROUTES[*]:-}")" \
         "$(IFS=,; echo "${EXCLUDES[*]:-}")" \
         "$STYLE" >>"$CONFIG_FILE"
     chmod 600 "$CONFIG_FILE"
+}
+
+valid_user() {
+    [[ ${1:-} =~ ^[A-Za-z0-9._-]+$ ]]
+}
+
+# First run in a terminal: the computer username is often not the NTNU one.
+prompt_user() {
+    local name
+    while true; do
+        read -rp "NTNU username (asked once; not your email): " name ||
+            die "no username given; use --user NAME"
+        name=${name%%@*}
+        valid_user "$name" && break
+        echo "Use letters, digits, dot, dash or underscore." >&2
+    done
+    LOGIN_USER=$name
+    USER_KNOWN=1
+    PERSIST=1
 }
 
 valid_cidr() {
@@ -294,6 +323,7 @@ warn_lan_overlap() {
 load_config
 ROLE=${TBANE_ROLE:-$ROLE}
 LOGIN_USER=${TBANE_USER:-$LOGIN_USER}
+[[ -n ${TBANE_USER:-} ]] && USER_KNOWN=1
 PROFILE=${TBANE_PROFILE:-$PROFILE}
 
 # --- parse arguments -------------------------------------------------------
@@ -344,9 +374,10 @@ while (($#)); do
             shift 2
             ;;
         --user)
-            [[ ${2:-} =~ ^[A-Za-z0-9._-]+$ ]] ||
+            valid_user "${2:-}" ||
                 die "--user expects a simple name (letters, digits, dot, dash, underscore)"
             LOGIN_USER=$2
+            USER_KNOWN=1
             PERSIST=1
             shift 2
             ;;
@@ -407,6 +438,11 @@ EOF
             ;;
     esac
 done
+
+if ((!USER_KNOWN && !STOP && !STATUS && !DRY_RUN)) &&
+    [[ -z $LOGIN_OVERRIDE && -t 0 ]]; then
+    prompt_user
+fi
 
 # A --stop/--status run must not persist incidental flag changes
 # (--stop --stud etc.).

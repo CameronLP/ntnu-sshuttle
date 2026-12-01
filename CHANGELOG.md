@@ -18,6 +18,8 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are
 
 ### Changed
 
+- The CLI asks for the NTNU username on first run instead of assuming the
+  computer username.
 - New app and symbolic icons following the GNOME HIG: a metro train in a
   tunnel portal, replacing the roundel tile. The window shows the portal
   with the train when connected and empty when not.
