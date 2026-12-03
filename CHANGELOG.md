@@ -6,6 +6,17 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are
 
 ## [Unreleased]
 
+### Added
+
+- Password saving is back, keyring only: `--save-password` stores the NTNU
+  password in the macOS Keychain or via libsecret (`secret-tool`) and
+  refuses when neither exists; the plain-text fallback is gone.
+  `TBANE_KEYRING` forces a backend.
+- The askpass helper answers only password prompts. One-time codes and other
+  prompts are asked on the terminal, and a rejected password is not retried,
+  so 2FA keeps working and a stale password cannot lock the account. The
+  runtime copy is deleted on first use.
+
 ### Fixed
 
 - Connecting no longer hangs for two minutes on networks with broken IPv6:

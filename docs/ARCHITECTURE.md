@@ -39,7 +39,7 @@ choosing the right sshuttle binary, and crossing the `sudo` boundary safely.
                  └────────────┬─────────────┘    PATH
                               ▼
                  ┌──────────────────────────┐
-                 │ 4. credentials optional  │──▶ keyring (disabled today)
+                 │ 4. credentials optional  │──▶ Keychain / libsecret   
                  │    build askpass env     │    runtime pw file
                  └────────────┬─────────────┘
                               ▼
@@ -62,7 +62,7 @@ choosing the right sshuttle binary, and crossing the `sudo` boundary safely.
 | Argument parser | Flags above; anything unknown is passed to sshuttle |
 | Config store (`config`) | `ROLE`, `USER_NAME`, `PROFILE`, `ROUTES`, `EXCLUDE`; plain `KEY=VALUE` lines |
 | Profile resolver | Maps profile name to routes + DNS choice; `llm`/`vscode` resolve `llm.hpc.ntnu.no` (and the login host) at runtime |
-| Credential helpers | Keyring/plaintext store, `password_lookup`, `password_clear` |
+| Credential helpers | Keychain/libsecret store (no plain-text fallback), `password_lookup`, `password_clear` |
 | Launcher generator | Writes `run` with exports, then `exec sshuttle ... "$@"` |
 | sshuttle | Opens SSH, installs firewall rules, proxies TCP + DNS |
 
@@ -95,18 +95,20 @@ password is used, the launcher sets:
 SSH_ASKPASS=<generated helper>
 SSH_ASKPASS_REQUIRE=force
 TBANE_PW_FILE=<mode-600 runtime copy>
+TBANE_PW_ONESHOT=1            # 0 for a front-end's --pw-file
 ```
 
-The helper runs as root and `cat`s the runtime file. The keyring is **not**
+The helper runs as root. It answers only prompts that look like a password
+prompt (and not like a one-time code), from the runtime file; with
+`TBANE_PW_ONESHOT=1` it deletes the copy after the first use. Every other
+prompt (2FA code, host key, a retry after a rejected password) is asked on
+`/dev/tty`, or fails when there is none. The keyring is **not**
 queried from root: the runtime copy is produced in the user context before
 `sudo`, avoiding the usual "root cannot open the user's session bus" problem.
 
-> Password saving is currently disabled (`SAVE_PASSWORD_ENABLED=0` in the
-> script). The code path remains for a future, safer design; see
-> [ROADMAP](ROADMAP.md#m2--credentials-without-footguns). While disabled, ssh
-> prompts on the terminal as usual. Front-ends (the GNOME app) use
-> `--pw-file` instead: a session file they create per connection, handed to
-> the same askpass machinery, never stored by the wrapper.
+> Front-ends (the GNOME app) use `--pw-file` instead: a session file they
+> create per connection, handed to the same askpass machinery, never stored
+> by the wrapper.
 
 ## Files and permissions
 
@@ -114,9 +116,9 @@ queried from root: the runtime copy is produced in the user context before
 | --- | --- | --- |
 | `~/.config/tbane/config` | 600 | `ROLE`, `USER_NAME`, `PROFILE`, `ROUTES`, `EXCLUDE` |
 | `~/.config/tbane/run` | 700 | exports + `exec sshuttle` (no secret) |
-| `~/.config/tbane/askpass` | 700 | generated helper (only when enabled) |
-| `~/.config/tbane/password` | 600 | plaintext fallback (only when enabled) |
-| `$XDG_RUNTIME_DIR/tbane-$UID.pw` | 600 | runtime copy (only when enabled) |
+| `~/.config/tbane/askpass` | 700 | generated helper |
+| `~/.config/tbane/password` | 600 | plain text from older versions; never read, deleted on save/forget |
+| `$XDG_RUNTIME_DIR/tbane-$UID.pw` | 600 | runtime copy; deleted on first use, at `--stop` and at the next run |
 
 `~/.config/tbane/` itself is 700.
 
@@ -132,15 +134,16 @@ Assumptions:
 
 Consequences:
 
-- **No secret is stored by default.** `--save-password` refuses while
-  disabled.
-- When re-enabled, a stored password is equivalent to leaving the password
-  in the keyring: anything running as the user can retrieve it. A mode-600
-  runtime copy exists only while a tunnel uses it.
-- **2FA is the hard case.** With `SSH_ASKPASS_REQUIRE=force`, the helper
-  answers *every* prompt. If NTNU asks for a one-time code, it would receive
-  the password. Do not enable password saving on accounts that require an
-  interactive second factor until the design in the roadmap lands.
+- **No secret is stored by default**, and only ever in the OS keyring
+  (macOS Keychain or libsecret); without one, `--save-password` refuses.
+- A saved password is available to anything running as the user while the
+  keyring is unlocked. Encrypting it under a root-only key would not change
+  that: the user can usually `sudo`, and `tbane` itself is user-writable.
+  A mode-600 runtime copy exists from connect until ssh's first password
+  prompt.
+- **2FA:** the helper answers only password prompts and never retries, so a
+  one-time-code prompt never receives the password and a stale password
+  cannot cause repeated failed logins.
 - SSH agent forwarding is not enabled; only `SSH_AUTH_SOCK` is passed to the
   root launcher so key-based login can still work.
 
@@ -150,8 +153,8 @@ Consequences:
 | --- | --- |
 | sshuttle missing | Clear install hint, exit 1 |
 | Unknown role | `die` with allowed values, exit 1 |
-| `--save-password` while disabled | Refuses, exit 1, does not connect |
-| Keyring unavailable (when enabled) | Plaintext 600 fallback + warning |
+| `--save-password` without a keyring | Refuses, exit 1, does not connect |
+| Saved password rejected | Next prompt goes to the terminal; no retry with the saved one |
 | sshuttle crashes later | Process exits; wrapper already `exec`ed, no retry |
 | Old sshuttle with `--dns` bug | Documented in README; prefer git-master build |
 
@@ -163,7 +166,7 @@ Consequences:
 | D2 | Wrapper, not a fork of sshuttle | Upstream keeps the hard parts; this stays auditable |
 | D3 | Route `129.241.0.0/16` + `10.0.0.0/8` | NTNU's own guidance: covers the majority |
 | D4 | Persist role and username | One-time setup; safe to store, no secrets |
-| D5 | Password saving disabled for now | 2FA ambiguity + root/keyring complexity outweigh the convenience |
+| D5 | Password saving via the OS keyring only, opt-in | Convenience without plain text on disk; askpass answers password prompts only, so 2FA keeps working |
 | D6 | GPL-3.0-or-later | Keep improvements open for the university community |
 | D7 | One-file Bash, no build step | Trivial install and review; no runtime deps beyond sshuttle |
 | D8 | Destination-based profiles, not per-process routing | sshuttle matches destinations; per-app routing needs cgroups/proxies and adds failure modes; profiles cover the real workflows |

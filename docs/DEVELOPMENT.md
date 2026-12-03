@@ -59,7 +59,7 @@ bash -n tbane                       # syntax
 shellcheck tbane                    # if installed
 ./tbane --help                      # exits 0, mentions all flags
 ./tbane --dry-run                   # prints sudo <runner>
-./tbane --save-password; echo $?    # must be 1 while disabled
+TBANE_KEYRING=none ./tbane --save-password; echo $?   # must be 1
 ```
 
 Behaviour checks (safe, no tunnel):
@@ -98,8 +98,8 @@ Privileged/manual (needs the account and 2FA):
   `tbane --ansatt --user <you> --profile full --dry-run`, and hand-edit
   `ROUTES=`/`EXCLUDE=` back to empty in `~/.config/tbane/config` (there is
   no flag that removes a remembered route yet).
-- Never leave a simulated `~/.config/tbane/password` behind: it would be
-  used by a future enabled build.
+- `tests/check.sh` sets `TBANE_KEYRING=none` so it never touches your real
+  Keychain or keyring; keep that when adding password tests.
 - Do not run `--stop` while someone else's tunnel is up; it matches by login
   host.
 

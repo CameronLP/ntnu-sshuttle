@@ -66,7 +66,8 @@ sed "s|^Exec=.*|Exec=$PWD/gui/tbane-gtk|" \
    - The prompt asks for whatever the computer is set up for: fingerprint
      where one is enrolled, otherwise the password.
    - `--pw-file` makes the CLI point `SSH_ASKPASS` at the session file for
-     this run only — nothing is stored, unlike the disabled keyring saving.
+     this run only — nothing is stored (the CLI's `--save-password` is
+     separate and not used by the app).
    - `--daemon` backgrounds sshuttle; the app returns immediately.
 3. **Status** is polled every two seconds (`tbane --status`).
 4. **Disconnect** runs `pkexec tbane --stop`.

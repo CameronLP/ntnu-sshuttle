@@ -71,10 +71,12 @@ PROFILE=full
 STYLE=auto
 EXTRA_ROUTES=()
 EXCLUDES=()
-# Password saving is disabled for now: stored passwords are ignored and
-# --save-password refuses. Flip to 1 to re-enable the keyring/askpass code.
-SAVE_PASSWORD_ENABLED=0
-USE_STORED=$SAVE_PASSWORD_ENABLED
+# Saved passwords live only in the system keyring (macOS Keychain or
+# libsecret); TBANE_KEYRING=macos|secret-tool|none forces a backend.
+KEYRING=${TBANE_KEYRING:-auto}
+USE_STORED=1
+SAVE_PW=0
+FORGET_PW=0
 PW_FILE_OVERRIDE=
 PERSIST=0
 DRY_RUN=0
@@ -113,9 +115,10 @@ Role (remembered):
   --user NAME              NTNU username (asked on first run)
 
 Password:
-  --save-password          disabled for now (see docs/ROADMAP.md)
-  --forget-password        delete a stored password
-  --no-password            ignore any stored password; type it when asked
+  --save-password          save the NTNU password in the system keyring
+                           (macOS Keychain or libsecret), then connect
+  --forget-password        delete the saved password
+  --no-password            ignore the saved password; type it when asked
   --pw-file PATH           read the password from a file for this run
                            (for front-ends; the file is never stored)
 
@@ -132,6 +135,7 @@ Environment:
   TBANE_LOGIN               full user@host, overrides role/username
   TBANE_DNS                 NTNU resolver (default 129.241.0.200)
   TBANE_LLM_HOST            LLM API host for the llm profile
+  TBANE_KEYRING            macos, secret-tool or none (default: detect)
   SSHUTTLE_BIN             sshuttle executable to use
 
 Any other option is passed through to sshuttle (e.g. --daemon, --verbose).
@@ -224,56 +228,114 @@ resolve4() {
     printf '%s' "$ip"
 }
 
-have_keyring() {
-    command -v secret-tool >/dev/null 2>&1
+# Which keyring to use: macOS Keychain, libsecret, or none. There is no
+# plain-text fallback: without a keyring, nothing is saved.
+keyring_backend() {
+    case $KEYRING in
+        macos | secret-tool | none)
+            echo "$KEYRING"
+            return
+            ;;
+    esac
+    if [[ $(uname -s) == Darwin ]] && command -v security >/dev/null 2>&1; then
+        echo macos
+    elif command -v secret-tool >/dev/null 2>&1; then
+        echo secret-tool
+    else
+        echo none
+    fi
 }
 
 password_store() {
-    local pw=$1
-    if have_keyring &&
-        printf '%s' "$pw" |
-        secret-tool store --label="NTNU VPN ($LOGIN_USER)" \
-            service tbane account "$LOGIN_USER" >/dev/null 2>&1; then
-        rm -f "$PASSWORD_FILE"
-        return 0
-    fi
-    (umask 077 && printf '%s\n' "$pw" >"$PASSWORD_FILE")
-    chmod 600 "$PASSWORD_FILE"
-    cat >&2 <<EOF
-warning: could not use the system keyring; password stored in plain text at
-         $PASSWORD_FILE (mode 600). Install libsecret/secret-tool to avoid this.
-EOF
+    case $(keyring_backend) in
+        macos)
+            [[ -t 0 ]] || die "--save-password needs a terminal on macOS"
+            # -w last makes security prompt itself, so the password never
+            # appears on a command line (visible in ps).
+            echo "Enter your NTNU password for $LOGIN_USER twice:" >&2
+            security add-generic-password -U -s tbane -a "$LOGIN_USER" \
+                -l "tbane NTNU ($LOGIN_USER)" -w ||
+                die "could not save the password in the Keychain"
+            ;;
+        secret-tool)
+            local pw
+            pw=$(prompt_password) || exit 1
+            printf '%s' "$pw" |
+                secret-tool store --label="tbane NTNU ($LOGIN_USER)" \
+                    service tbane account "$LOGIN_USER" ||
+                die "could not save the password in the keyring"
+            ;;
+        *)
+            die "no system keyring found (macOS Keychain or secret-tool); nothing saved"
+            ;;
+    esac
+    # Remove a plain-text copy written by an older version.
+    rm -f "$PASSWORD_FILE"
+    echo "Password for $LOGIN_USER saved in the system keyring." >&2
 }
 
 password_lookup() {
-    if have_keyring; then
-        secret-tool lookup service tbane account "$LOGIN_USER" 2>/dev/null || true
-    fi
-    if [[ -s $PASSWORD_FILE ]]; then
-        cat "$PASSWORD_FILE"
-    fi
+    case $(keyring_backend) in
+        macos)
+            security find-generic-password -s tbane -a "$LOGIN_USER" -w 2>/dev/null || true
+            ;;
+        secret-tool)
+            secret-tool lookup service tbane account "$LOGIN_USER" 2>/dev/null || true
+            ;;
+    esac
     return 0
 }
 
 password_clear() {
-    if have_keyring; then
-        secret-tool clear service tbane account "$LOGIN_USER" 2>/dev/null || true
-    fi
+    case $(keyring_backend) in
+        macos)
+            security delete-generic-password -s tbane -a "$LOGIN_USER" >/dev/null 2>&1 || true
+            ;;
+        secret-tool)
+            secret-tool clear service tbane account "$LOGIN_USER" 2>/dev/null || true
+            ;;
+    esac
     rm -f "$PASSWORD_FILE" "$RUNTIME_PW"
 }
 
-# ssh calls this when it needs the password (sshuttle gives ssh no tty).
-# It runs as root, so it reads a runtime copy prepared in the user context
-# rather than talking to the user's keyring itself.
+# ssh calls this for every prompt (sshuttle gives ssh no tty). It runs as
+# root, so it reads a runtime copy prepared in the user context rather than
+# talking to the user's keyring itself. It answers only plain password
+# prompts: second-factor and other prompts go to the terminal, so a saved
+# password is never sent as a one-time code.
 write_askpass() {
     mkdir -p "$CONFIG_DIR"
     chmod 700 "$CONFIG_DIR"
     cat >"$ASKPASS_FILE" <<'EOF'
 #!/usr/bin/env bash
-# Generated by tbane: print the stored NTNU password for ssh.
+# Generated by tbane: answer ssh's password prompt from the session file.
 set -u
+prompt=${1:-}
 pw=${TBANE_PW_FILE:-}
-[[ -n $pw && -r $pw ]] && cat "$pw"
+lower=$(printf '%s' "$prompt" | tr '[:upper:]' '[:lower:]')
+case $lower in
+    *one-time* | *otp* | *code* | *token* | *verification* | *passcode*) ;;
+    *password*)
+        if [[ -n $pw && -s $pw ]]; then
+            cat "$pw"
+            # Stored passwords are used once: a rejected password then
+            # falls through to the terminal instead of being retried.
+            [[ ${TBANE_PW_ONESHOT:-0} == 1 ]] && rm -f "$pw"
+            exit 0
+        fi
+        ;;
+esac
+# Anything else (2FA code, host key question, retry): ask on the terminal.
+if { exec 3<>/dev/tty; } 2>/dev/null; then
+    printf '%s' "$prompt" >&3
+    case $lower in
+        *yes/no*) IFS= read -r answer <&3 ;;
+        *) IFS= read -rs answer <&3; printf '\n' >&3 ;;
+    esac
+    printf '%s\n' "$answer"
+    exit 0
+fi
+exit 1
 EOF
     chmod 700 "$ASKPASS_FILE"
 }
@@ -382,20 +444,12 @@ while (($#)); do
             shift 2
             ;;
         --save-password)
-            if ((!SAVE_PASSWORD_ENABLED)); then
-                die "--save-password is disabled for now; run plain 'tbane' and ssh will prompt you"
-            fi
-            pw=$(prompt_password)
-            password_store "$pw"
-            unset pw
-            USE_STORED=1
+            SAVE_PW=1
             shift
             ;;
         --forget-password)
-            password_clear
-            rm -f "$ASKPASS_FILE"
-            echo "Stored password for $LOGIN_USER removed." >&2
-            exit 0
+            FORGET_PW=1
+            shift
             ;;
         --no-password)
             USE_STORED=0
@@ -454,6 +508,19 @@ case $ROLE in
     *) die "unknown role '$ROLE' (use ansatt or stud)" ;;
 esac
 LOGIN=${LOGIN_OVERRIDE:-$LOGIN_USER@$HOST}
+
+# --- saved password ----------------------------------------------------------
+# Handled after parsing so --user and the first-run prompt apply.
+if ((FORGET_PW)); then
+    password_clear
+    rm -f "$ASKPASS_FILE"
+    echo "Saved password for $LOGIN_USER removed." >&2
+    exit 0
+fi
+if ((SAVE_PW)); then
+    password_store
+    USE_STORED=1
+fi
 
 # --- stop ------------------------------------------------------------------
 pid_alive() {
@@ -607,14 +674,12 @@ EOF
 fi
 
 # --- password via ssh askpass ---------------------------------------------
-# Password saving is disabled for now; clear any runtime copy left by an
-# earlier enabled build so it cannot sit in tmpfs unused.
-if ((!SAVE_PASSWORD_ENABLED)); then
-    rm -f "$RUNTIME_PW"
-fi
+# A runtime copy left by an earlier run that never used it.
+rm -f "$RUNTIME_PW"
 
 PW=
 PW_RUNTIME_FILE=
+PW_ONESHOT=0
 if [[ -n $PW_FILE_OVERRIDE ]]; then
     if [[ ! -f $PW_FILE_OVERRIDE || ! -s $PW_FILE_OVERRIDE ]]; then
         die "--pw-file: '$PW_FILE_OVERRIDE' is missing or empty"
@@ -625,7 +690,8 @@ if [[ -n $PW_FILE_OVERRIDE ]]; then
     fi
     write_askpass
     PW_RUNTIME_FILE=$PW_FILE_OVERRIDE
-elif ((USE_STORED)); then
+elif ((USE_STORED && !DRY_RUN)); then
+    # Not in a dry run: it would leave a copy of the password on disk.
     PW=$(password_lookup)
 fi
 if [[ -n $PW ]]; then
@@ -633,6 +699,7 @@ if [[ -n $PW ]]; then
     (umask 077 && printf '%s' "$PW" >"$RUNTIME_PW")
     chmod 600 "$RUNTIME_PW"
     PW_RUNTIME_FILE=$RUNTIME_PW
+    PW_ONESHOT=1
 fi
 unset PW
 
@@ -661,6 +728,7 @@ chmod 700 "$CONFIG_DIR"
         printf 'export TBANE_PW_FILE=%q\n' "$PW_RUNTIME_FILE"
         printf 'export SSH_ASKPASS=%q\n' "$ASKPASS_FILE"
         echo 'export SSH_ASKPASS_REQUIRE=force'
+        printf 'export TBANE_PW_ONESHOT=%d\n' "$PW_ONESHOT"
         printf 'export DISPLAY=%q\n' "${DISPLAY:-:0}"
     fi
     printf 'exec %q -e %q -r %q' "$SSHUTTLE" "$SSH_CMD" "$LOGIN"

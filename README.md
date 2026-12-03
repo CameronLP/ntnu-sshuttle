@@ -135,38 +135,43 @@ once. `--user NAME` sets or changes the NTNU username and persists too. Environm
 
 ## Saving the password
 
-> **Disabled for now.** `--save-password` refuses and stored passwords are
-> ignored, so ssh prompts you normally. The rest of this section documents the
-> mechanism for when it is re-enabled (`SAVE_PASSWORD_ENABLED=1` in the
-> script). `--forget-password` still works, so you can remove anything stored
-> earlier.
-
-Normally ssh asks for your NTNU password on every new connection. To store it:
+Normally ssh asks for your NTNU password on every new connection. To save
+it in the system keyring:
 
 ```bash
-tbane --save-password     # prompts once, stores it, then connects
-tbane --forget-password   # delete the stored password
-tbane --no-password       # ignore the stored password for one run
+tbane --save-password     # prompts once, saves it, then connects
+tbane --forget-password   # delete the saved password
+tbane --no-password       # ignore the saved password for one run
 ```
 
-How it is stored:
+Where it is saved (encrypted by the OS; there is no plain-text fallback):
 
-| Condition | Where | Notes |
+| System | Keyring | Notes |
 | --- | --- | --- |
-| `secret-tool` available | system keyring (GNOME Keyring / KWallet via libsecret) | preferred |
-| no keyring tool | `~/.config/tbane/password` | plain text, mode 600, warning printed |
+| macOS | login Keychain (`security`), item `tbane` | asks for the password twice |
+| Linux | GNOME Keyring / KWallet via `secret-tool` (libsecret) | install `libsecret-tools` |
+| neither | — | `--save-password` refuses, nothing is saved |
 
-While a tunnel runs, a mode-600 copy exists in
-`$XDG_RUNTIME_DIR/tbane-$UID.pw` (tmpfs, cleared on logout) because ssh is
-started by root via `sudo` and cannot read your keyring. `--stop` and
-`--forget-password` remove it.
+`TBANE_KEYRING=macos|secret-tool|none` forces a backend.
+
+ssh is started by root via `sudo` and cannot open your keyring, so on
+connect tbane reads the password as you and writes a mode-600 copy to
+`$XDG_RUNTIME_DIR/tbane-$UID.pw` (`$TMPDIR` on macOS). ssh's askpass helper
+deletes that copy the first time it uses it; `--stop` and the next run
+remove a copy that was never used.
+
+**Second factor (2FA).** The helper answers only plain password prompts.
+One-time codes, verification codes and host-key questions are asked on the
+terminal, so the saved password is never sent as a code. A rejected password
+is not retried: the next prompt also goes to the terminal, so a stale saved
+password cannot lock your account. Without a terminal (e.g. a 2FA prompt
+after `--daemon` has detached), those prompts fail instead.
 
 **Security notes**
 
-- Saving the password means it is available to anything running as you until
-  you `--forget-password`. If you use a hardware token / OTP prompt on SSH,
-  do **not** save the password: the askpass helper would answer the OTP prompt
-  with the password. Use `--no-password` or skip saving in that case.
+- The keyring is unlocked when you log in, so anything running as you can
+  read the saved password until you `--forget-password`. It is your NTNU
+  single sign-on password, so weigh that against typing it.
 - Prefer SSH keys if NTNU allows them; the launcher passes `SSH_AUTH_SOCK`
   through, so agent-based login works without storing anything.
 
@@ -180,9 +185,9 @@ started by root via `sudo` and cannot read your keyring. `--stop` and
 | `--ansatt` / `--stud` | select login host (persisted) |
 | `--role ansatt\|stud` | same, explicit form |
 | `--user NAME` | NTNU username (persisted) |
-| `--save-password` | **disabled for now** — refuses and does not store |
-| `--forget-password` | remove a stored password (still works) |
-| `--no-password` | ignore stored password this run |
+| `--save-password` | save the NTNU password in the system keyring, then connect |
+| `--forget-password` | remove the saved password |
+| `--no-password` | ignore the saved password this run |
 | `--stop` | stop a running tunnel |
 | `--dry-run` | print the command that would run |
 | `--fuck-cisco` | express an opinion, then exit |
@@ -194,10 +199,10 @@ started by root via `sudo` and cannot read your keyring. `--stop` and
 | Path | Purpose |
 | --- | --- |
 | `~/.config/tbane/config` | persisted `ROLE`, `USER_NAME`, `PROFILE`, `ROUTES`, `EXCLUDE` |
-| `~/.config/tbane/password` | plaintext fallback only (mode 600), unused while disabled |
-| `~/.config/tbane/askpass` | generated ssh askpass helper (only when enabled) |
+| `~/.config/tbane/password` | plain text from older versions; removed by `--save-password` / `--forget-password`, never read |
+| `~/.config/tbane/askpass` | generated ssh askpass helper |
 | `~/.config/tbane/run` | generated root launcher (paths only, no secret) |
-| `$XDG_RUNTIME_DIR/tbane-$UID.pw` | runtime password copy (mode 600), only when enabled |
+| `$XDG_RUNTIME_DIR/tbane-$UID.pw` | runtime password copy (mode 600), deleted on first use |
 
 ## How it works
 
@@ -210,9 +215,10 @@ started by root via `sudo` and cannot read your keyring. `--stop` and
 3. sshuttle opens an SSH connection to the login host and installs firewall
    rules that send `129.241.0.0/16` and `10.0.0.0/8` plus DNS (via
    `--to-ns 129.241.0.200`) through it.
-4. With `--dns`, ssh needs the password without a tty. When password saving is
-   enabled, the launcher points `SSH_ASKPASS` at the generated helper, which
-   reads the runtime copy; otherwise ssh prompts on the terminal as usual.
+4. With `--dns`, ssh needs the password without a tty. With a saved
+   password, the launcher points `SSH_ASKPASS` at the generated helper, which
+   reads the runtime copy for password prompts and asks on the terminal for
+   anything else; otherwise ssh prompts on the terminal as usual.
 
 ## Verify
 
@@ -329,14 +335,14 @@ use the full path (`sudo ~/.local/bin/sshuttle ...`).
 
 ### Password rejected / too many prompt retries
 
-The stored password is stale. Run `tbane --forget-password`, then
-`tbane --save-password`. If NTNU started asking for a second factor, use
-`--no-password`.
+The saved password is stale (e.g. you changed it in NTNU's password
+service). tbane then asks on the terminal; run `tbane --save-password` to
+replace the saved one.
 
 ### No keyring / no D-Bus session
 
-`--save-password` falls back to `~/.config/tbane/password` with a warning.
-Install `libsecret` (`secret-tool`) to use the keyring instead.
+`--save-password` refuses without a keyring. On Linux, install
+`libsecret-tools` (`secret-tool`) and run it from your desktop session.
 
 ### Host key prompt
 

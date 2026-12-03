@@ -21,6 +21,8 @@ trap 'rm -rf "$tmp"' EXIT
 export XDG_CONFIG_HOME=$tmp/config-home
 export XDG_RUNTIME_DIR=$tmp/runtime
 export SSHUTTLE_BIN=$tmp/fake-sshuttle
+# Never touch the real Keychain/keyring from tests.
+export TBANE_KEYRING=none
 mkdir -p "$XDG_CONFIG_HOME" "$XDG_RUNTIME_DIR"
 
 printf '#!/bin/sh\nexit 0\n' >"$SSHUTTLE_BIN"
@@ -162,8 +164,8 @@ if [[ $out != *"--dns"* ]]; then ok "TBANE_PROFILE env beats config"; else bad "
 out=$(TBANE_USER=zed runner_for --profile full)
 if [[ $out == *"-r zed@"* ]]; then ok "TBANE_USER env beats config"; else bad "TBANE_USER env beats config" "$out"; fi
 
-# --- password handling (saving disabled) ----------------------------------
-expect_error "save-password refuses" "disabled" --save-password
+# --- password handling ------------------------------------------------------
+expect_error "save-password without keyring refuses" "no system keyring" --save-password
 printf 'secret\n' >"$tmp/pw"
 chmod 600 "$tmp/pw"
 expect_error "missing pw-file rejected" "missing or empty" --pw-file "$tmp/nope.pw"
@@ -172,6 +174,25 @@ if [[ $out == *"SSH_ASKPASS"* && $out == *"$tmp/pw"* ]]; then ok "pw-file wires 
 out=$(runner_for --profile ssh --no-password)
 if [[ $out != *"SSH_ASKPASS"* ]]; then ok "no-password skips askpass"; else bad "no-password skips askpass" "$out"; fi
 "$CLI" --forget-password >/dev/null 2>&1 && ok "forget-password runs" || bad "forget-password runs" "exited nonzero"
+out=$(runner_for --profile ssh --pw-file "$tmp/pw")
+if [[ $out == *"TBANE_PW_ONESHOT=0"* ]]; then ok "pw-file is not one-shot"; else bad "pw-file is not one-shot" "$out"; fi
+
+# The askpass helper answers password prompts only, never a 2FA prompt.
+askpass=$XDG_CONFIG_HOME/tbane/askpass
+out=$(TBANE_PW_FILE=$tmp/pw "$askpass" "alice@login.ansatt.ntnu.no's password: " 2>/dev/null)
+if [[ $out == secret ]]; then ok "askpass answers password prompt"; else bad "askpass answers password prompt" "got: $out"; fi
+cp "$tmp/pw" "$tmp/once.pw"
+TBANE_PW_FILE=$tmp/once.pw TBANE_PW_ONESHOT=1 "$askpass" "Password: " >/dev/null 2>&1
+if [[ ! -e $tmp/once.pw ]]; then ok "askpass one-shot deletes the copy"; else bad "askpass one-shot deletes the copy" "file still there"; fi
+# Without a terminal the helper must fail rather than leak the password.
+if ! (exec 3<>/dev/tty) 2>/dev/null; then
+    for prompt in "One-time password: " "Verification code: " "Enter OTP: "; do
+        out=$(TBANE_PW_FILE=$tmp/pw "$askpass" "$prompt" 2>/dev/null)
+        if [[ $out != *secret* ]]; then ok "askpass withholds password from '$prompt'"; else bad "askpass withholds password from '$prompt'" "got: $out"; fi
+    done
+else
+    printf 'skip askpass 2FA checks (a terminal is attached)\n'
+fi
 
 # --- version / status / pidfile --------------------------------------------
 out=$("$CLI" --version 2>&1)

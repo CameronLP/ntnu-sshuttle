@@ -61,7 +61,9 @@ get a green result without sudo or an NTNU account.
 
 Goal: optional convenience that cannot silently break 2FA.
 
-Current state: password saving is **disabled** (`SAVE_PASSWORD_ENABLED=0`).
+Current state: `--save-password` stores the password in the OS keyring
+(macOS Keychain or libsecret) only; the askpass helper answers password
+prompts only and never retries, so 2FA prompts go to the terminal.
 
 Preferred design — **authenticate once, reuse the SSH connection**:
 
@@ -70,9 +72,8 @@ Preferred design — **authenticate once, reuse the SSH connection**:
 - [ ] Generate the launcher with `--ssh-cmd "ssh -o ControlPath=…"` so
       sshuttle reuses the master; no password ever reaches root.
 - [ ] `tbane --logout` closes the master.
-- [ ] Only if that is insufficient: keep the current askpass path, but detect
-      keyboard-interactive prompts and refuse to store credentials for
-      accounts that need a second factor.
+- [x] Askpass answers only password prompts; one-time codes and retries go
+      to the terminal.
 - [ ] Document key-based login as the preferred path if NTNU permits it.
 
 Acceptance: a user with 2FA can reconnect for 8 hours without re-prompting,
@@ -126,7 +127,7 @@ Effort: XS < 1h, S ≈ half day, M ≈ 1–3 days.
 | Release sshuttle crashes on `--dns` | Tunnel dies | Prefer git-master; document; pin option |
 | `10.0.0.0/8` overlaps home/office LAN | Local devices unreachable | Warn + `--exclude`; detect default route |
 | `pkill -f` matches another sshuttle | Kills someone else's tunnel | PID file (`M1`) |
-| Password storage + 2FA | Auth failures, secret exposure | Saving disabled; ControlMaster design |
+| Password storage + 2FA | Auth failures, secret exposure | Keyring only, password prompts only, no retry; ControlMaster design |
 | NTNU changes ranges/login hosts | Broken routing | Keep values in one place; doc how to override |
 | Running as root | Privilege risk | Launcher contains no secrets; small auditable script |
 | Repo license/ownership questions | Distribution friction | GPL-3.0; confirm personal-work status with NTNU if needed |
